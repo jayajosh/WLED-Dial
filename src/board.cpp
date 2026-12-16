@@ -1,0 +1,230 @@
+#include "board.h"
+
+#include <Arduino.h>
+#include <Wire.h>
+#include <Adafruit_NeoPixel.h>
+#include <esp_heap_caps.h>
+#include <esp_system.h>
+#include <lvgl.h>
+#define LGFX_USE_V1
+#include <LovyanGFX.hpp>
+
+namespace board {
+namespace {
+
+// Elecrow RotaryScreen_1_28, revision 2222c053. See docs/HARDWARE.md.
+constexpr int enable1 = 1, enable2 = 2, indicator = 40;
+constexpr int clockPin = 10, mosi = 11, dc = 3, cs = 9, reset = 14, backlight = 46;
+constexpr int sda = 6, scl = 7, touchReset = 13, touchInt = 5;
+constexpr int phaseA = 45, phaseB = 42, buttonPin = 41;
+constexpr int pixelPin = 48, pixelCount = 5;
+constexpr uint8_t touchAddress = 0x15;
+constexpr int size = 240;
+
+class Panel : public lgfx::LGFX_Device {
+    lgfx::Bus_SPI bus;
+    lgfx::Panel_GC9A01 panel;
+public:
+    Panel() {
+        auto spi = bus.config();
+        spi.spi_host = SPI2_HOST;
+        spi.spi_mode = 0;
+        spi.freq_write = 80000000;
+        spi.freq_read = 20000000;
+        spi.spi_3wire = true;
+        spi.use_lock = true;
+        spi.dma_channel = SPI_DMA_CH_AUTO;
+        spi.pin_sclk = clockPin;
+        spi.pin_mosi = mosi;
+        spi.pin_miso = -1;
+        spi.pin_dc = dc;
+        bus.config(spi);
+        panel.setBus(&bus);
+
+        auto lcd = panel.config();
+        lcd.pin_cs = cs;
+        lcd.pin_rst = reset;
+        lcd.pin_busy = -1;
+        lcd.memory_width = lcd.panel_width = size;
+        lcd.memory_height = lcd.panel_height = size;
+        lcd.offset_x = lcd.offset_y = lcd.offset_rotation = 0;
+        lcd.dummy_read_pixel = 8;
+        lcd.dummy_read_bits = 1;
+        lcd.readable = false;
+        lcd.invert = true;
+        lcd.rgb_order = false;
+        lcd.dlen_16bit = false;
+        lcd.bus_shared = false;
+        panel.config(lcd);
+        setPanel(&panel);
+    }
+};
+
+Panel screen;
+Adafruit_NeoPixel pixels(pixelCount, pixelPin, NEO_GRB + NEO_KHZ800);
+QueueHandle_t edges;
+dial::Encoder encoder;
+dial::Button button;
+dial::Gesture gesture;
+bool touchBus;
+uint32_t lastTouch;
+uint32_t touchInterval = 12;
+
+void flush(lv_display_t *display, const lv_area_t *area, uint8_t *pixels) {
+    screen.pushImageDMA(area->x1, area->y1, lv_area_get_width(area), lv_area_get_height(area),
+                        reinterpret_cast<lgfx::rgb565_t *>(pixels));
+    screen.waitDMA();
+    lv_display_flush_ready(display);
+}
+
+bool startPanel() {
+    if (!screen.init()) return false;
+    screen.initDMA();
+    screen.fillScreen(0);
+    // The synchronous flush needs only one partial, DMA-capable strip.
+    constexpr size_t bytes = size * 24 * sizeof(uint16_t);
+    void *strip = heap_caps_malloc(bytes, MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA);
+    if (!strip) return false;
+    lv_init();
+    lv_tick_set_cb([]() -> uint32_t { return millis(); });
+    lv_display_t *display = lv_display_create(size, size);
+    if (!display) {
+        free(strip);
+        return false;
+    }
+    lv_display_set_color_format(display, LV_COLOR_FORMAT_RGB565);
+    lv_display_set_flush_cb(display, flush);
+    lv_display_set_buffers(display, strip, nullptr, bytes, LV_DISPLAY_RENDER_MODE_PARTIAL);
+
+    // Arduino-ESP32 2.x uses LEDC channel numbers. Fixed panel duty, even when WLED is off.
+    constexpr int channel = 0;
+    if (!ledcSetup(channel, 5000, 8)) return false;
+    ledcAttachPin(backlight, channel);
+    ledcWrite(channel, 127);
+    return true;
+}
+
+bool startTouch() {
+    touchBus = Wire1.begin(sda, scl);
+    if (!touchBus) return false;
+    Wire1.setTimeOut(8);
+    pinMode(touchInt, OUTPUT);
+    digitalWrite(touchInt, HIGH);
+    delay(1);
+    digitalWrite(touchInt, LOW);
+    delay(1);
+    pinMode(touchReset, OUTPUT);
+    digitalWrite(touchReset, LOW);
+    delay(10);
+    digitalWrite(touchReset, HIGH);
+    delay(300);
+    pinMode(touchInt, INPUT);
+    Wire1.beginTransmission(touchAddress);
+    Wire1.write(0xfe);
+    Wire1.write(0xff);
+    return Wire1.endTransmission() == 0;
+}
+
+dial::Swipe readTouch(uint32_t now, dial::Dial &dial) {
+    if (!touchBus || now - lastTouch < touchInterval) return dial::Swipe::None;
+    lastTouch = now;
+    // GEST_ID, finger count and both coordinates in a single bounded transaction.
+    Wire1.beginTransmission(touchAddress);
+    Wire1.write(0x01);
+    if (Wire1.endTransmission(false) != 0 ||
+        Wire1.requestFrom(touchAddress, static_cast<size_t>(6), true) != 6) {
+        touchInterval = 500;
+        gesture = dial::Gesture{};
+        return dial::Swipe::None;
+    }
+    touchInterval = 12;
+    const uint8_t code = Wire1.read();
+    const bool down = (Wire1.read() & 0x0f) != 0;
+    const int xHigh = Wire1.read() & 0x0f;
+    const int x = (xHigh << 8) | Wire1.read();
+    const int yHigh = Wire1.read() & 0x0f;
+    const int y = (yHigh << 8) | Wire1.read();
+    if (down && (x >= size || y >= size)) return dial::Swipe::None;
+    const auto direction = gesture.sample(down, x, y, code, now);
+    if (gesture.doubleTap()) {
+        Serial.println("Double tap");
+        dial.undo();
+    }
+    return direction;
+}
+
+uint8_t IRAM_ATTR phases() {
+    return (digitalRead(phaseA) << 1) | digitalRead(phaseB);
+}
+
+void IRAM_ATTR capture() {
+    const uint8_t value = phases();
+    xQueueSendFromISR(edges, &value, nullptr);
+}
+
+}  // namespace
+
+bool begin() {
+    Serial.begin(115200);
+    delay(100);
+    Serial.printf("Boot: reset=%d flash=%u PSRAM=%u free=%u\n", int(esp_reset_reason()),
+                  ESP.getFlashChipSize(), ESP.getPsramSize(), ESP.getFreePsram());
+    pinMode(indicator, OUTPUT);
+    digitalWrite(indicator, LOW);
+    pinMode(enable1, OUTPUT);
+    pinMode(enable2, OUTPUT);
+    digitalWrite(enable1, HIGH);
+    digitalWrite(enable2, HIGH);
+    pixels.begin();
+    pixels.clear();
+    pixels.show();
+    Serial.printf("CST816D: %s\n", startTouch() ? "ack" : "no ack");
+    const bool ready = startPanel();
+    Serial.printf("GC9A01 + RGB565 DMA + backlight: %s\n", ready ? "initialised" : "failed");
+    return ready;
+}
+
+void startInputs() {
+    pinMode(phaseA, INPUT);
+    pinMode(phaseB, INPUT);
+    pinMode(buttonPin, INPUT_PULLUP);
+    button.reset(digitalRead(buttonPin) == LOW);
+    edges = xQueueCreate(64, sizeof(uint8_t));
+    if (edges) {
+        encoder.reset(phases());
+        attachInterrupt(digitalPinToInterrupt(phaseA), capture, CHANGE);
+        attachInterrupt(digitalPinToInterrupt(phaseB), capture, CHANGE);
+    }
+    Serial.printf("Encoder: %s; switch: pull-up\n", edges ? "armed" : "queue failed");
+}
+
+void poll(dial::Dial &dial, uint32_t now) {
+    uint8_t value;
+    while (edges && xQueueReceive(edges, &value, 0) == pdTRUE) {
+        const int step = encoder.sample(value);
+        if (step) {
+            Serial.println(step > 0 ? "CW" : "CCW");
+            dial.turn(step, now);
+        }
+    }
+    if (button.sample(digitalRead(buttonPin) == LOW, now)) {
+        Serial.println("Press");
+        dial.press();
+    }
+    const auto swipe = readTouch(now, dial);
+    if (swipe != dial::Swipe::None) {
+        Serial.println(swipe == dial::Swipe::Up ? "Swipe up" : "Swipe down");
+        dial.swipe(swipe);
+    }
+}
+
+void showRing(dial::Rgb colour) {
+    static uint32_t previous = 0;
+    const uint32_t packed = pixels.Color(colour.r, colour.g, colour.b);
+    if (previous == packed) return;
+    previous = packed;
+    pixels.fill(packed);
+    pixels.show();
+}
+
+}  // namespace board

@@ -1,0 +1,35 @@
+# Local OpenCode workspace and handover
+/AGENTS.md
+/STATUS.md
+/START_HERE.md
+/docs/INITIAL_BUILD.md
+/.agent/
+/.opencode/
+/opencode.json
+/opencode.jsonc
+
+# Local Wi-Fi settings, reference sketches and device captures
+/include/config.local.h
+/include/secrets.h
+/.env
+/.env.*
+!/.env.example
+/reference/
+/captures/
+*.log
+
+# PlatformIO build products can contain credentials
+.pio/
+.pioenvs/
+.piolibdeps/
+*.bin
+*.elf
+*.map
+.vscode/.browse.c_cpp.db*
+.vscode/c_cpp_properties.json
+.vscode/launch.json
+.vscode/ipch/
+__pycache__/
+*.py[cod]
+.DS_Store
+Thumbs.db
