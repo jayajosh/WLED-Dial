@@ -144,6 +144,25 @@ void controls() {
 
 }  // namespace
 
+void notice(const char *text) {
+    static lv_obj_t *overlay = nullptr;
+    if (!*text) {
+        if (overlay) lv_obj_add_flag(overlay, LV_OBJ_FLAG_HIDDEN);
+        return;
+    }
+    if (!overlay) {
+        overlay = label(0, "");
+        lv_obj_set_width(overlay, 240);
+        lv_obj_set_style_text_align(overlay, LV_TEXT_ALIGN_CENTER, 0);
+        lv_obj_set_style_text_line_space(overlay, 8, 0);
+        lv_obj_set_style_bg_color(overlay, lv_color_hex(background), 0);
+        lv_obj_set_style_bg_opa(overlay, LV_OPA_COVER, 0);
+        lv_obj_set_style_pad_ver(overlay, 90, 0);
+    }
+    if (strcmp(lv_label_get_text(overlay), text)) lv_label_set_text(overlay, text);
+    lv_obj_remove_flag(overlay, LV_OBJ_FLAG_HIDDEN);
+}
+
 void colourCheck() {
     lv_obj_t *screen = lv_screen_active();
     lv_obj_set_style_bg_color(screen, lv_color_hex(background), 0);

@@ -59,6 +59,12 @@ enum class Swipe { None, Up, Down };
 class Gesture {
 public:
     bool doubleTap() const { return tapped; }
+    bool held(uint32_t now) {
+        if (!tracking || moved || consumed || now - started < 1500) return false;
+        waiting = false;
+        consumed = true;
+        return true;
+    }
 
     Swipe sample(bool down, int x, int y, uint8_t code, uint32_t now = 0) {
         tapped = false;

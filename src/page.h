@@ -1,0 +1,312 @@
+#pragma once
+// Self-contained: setup must work on a phone with no internet access.
+static const char page[] = R"DIAL(<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WLED Dial · Settings</title>
+<style>
+*{box-sizing:border-box}html{touch-action:manipulation;color-scheme:dark}
+body{background:#111;color:white;margin:0;text-align:center;font:16px/2 Verdana,sans-serif}
+main{padding-bottom:48px}nav,section{width:min(100%,520px);margin:auto}
+button,a{font:20px Verdana,sans-serif;cursor:pointer;background:#333;border:3px solid #333;
+ border-radius:24px;color:white;padding:8px 12px;min-width:48px;margin:12px 6px 8px;text-decoration:none;transition:background .25s,border-color .25s}
+button:hover,a:hover{background:#555;border-color:#555}button:disabled{opacity:.5}
+nav button,nav a{display:grid;place-items:center;width:calc(100% - 40px);margin:2vh auto 0;
+ height:max(54px,9vh);border-radius:9vh;padding:0;font-size:clamp(1rem,6vw,2rem)}
+[hidden]{display:none!important}header{position:sticky;top:0;background:#222;border-bottom:2px groove #666;z-index:1;padding-bottom:6px}
+#choices a{height:auto;min-height:72px;padding:10px 20px;font-size:21px;overflow-wrap:anywhere}
+#choices small{display:block}#links fieldset{border:0;border-top:1px solid #555;margin:10px 0;padding:10px 0;min-width:0}
+#help{position:absolute;left:0}h1{font-size:24px;margin:18px 0}h2{margin:10px 0;font-size:19px}
+article{padding:8px 12px 18px;margin:12px auto;background:#222;border-radius:20px}
+p,small{margin:0;font-size:14px;line-height:1.6;color:#ddd}label{display:block;margin-top:12px}
+input,select{font:16px Verdana,sans-serif;background:#333;color:#fff;border:.5ch solid #333;max-width:100%;margin:2px}
+input:disabled{color:#888}input:invalid{color:#f44}input[type=number]{width:6em}
+input[type=checkbox]{transform:scale(1.5);margin-right:10px}
+input[type=range]{width:80%;display:block;margin:6px auto 14px;accent-color:#28f;cursor:pointer}
+output{font-variant-numeric:tabular-nums;font-weight:bold}#status{color:#fa0}#status.online{color:#6e9}
+#msg:not(:empty){background:#444;color:#fff;padding:14px;margin:14px auto;max-width:500px;border-radius:6px;position:sticky;bottom:8px}
+#reset{color:#fa0}#version{margin:22px 0 0}
+#wifi article{padding:12px 10px 18px}#wifi h2{margin:10px 0 16px}
+#wifi label{margin:5px auto}#wifi .wide{width:min(100%,230px)}
+#wifi .address{display:flex;justify-content:center;align-items:center}
+#wifi .address input{width:3.65em;min-width:0;text-align:center}
+#wifi hr{width:260px;max-width:90%;border:0;border-top:1px solid #999;margin:14px auto}
+#wifi #scan{margin:0 auto 8px}#wifi .profile{border:none;margin:0;padding:0;min-width:0}
+#wifi [name=apChannel]{width:4em}#wifi select{max-width:95%}
+#wifi .plus{font-size:24px;padding:4px 12px;margin:2px}
+#localURL{color:#68adff;overflow-wrap:anywhere}
+@media(max-width:400px){header button{font-size:16px;padding:8px;margin-inline:3px}#help{min-width:38px}article{margin-inline:6px}}
+</style>
+<main>
+<nav id="menu" aria-label="WLED Dial Config">
+<a id="controller" hidden>Go to WLED</a>
+<button data-page="wifi">WiFi &amp; Network</button>
+<button data-page="controllers">WLED Controllers</button>
+<button data-page="leds">LED &amp; Hardware</button>
+<button data-page="controls">Rotary Controls</button>
+<button data-page="sec">Security &amp; Updates</button>
+<p id="version">WLED Dial 0.6.6</p><p id="status">Connecting</p>
+</nav>
+<header hidden id="top"><button id="help" aria-label="Help">?</button>
+<button id="back">Back</button><button form="settings" id="save" disabled>Save &amp; Connect</button></header>
+<form id="settings" method="post" action="/settings" autocomplete="off" hidden>
+<section hidden id="wifi"><h1>WiFi &amp; Network Settings</h1>
+<article><h2>Wireless network</h2>
+<button type="button" id="scan">Scan</button><select id="networks" aria-label="Available networks" hidden></select>
+<div id="profiles"></div>
+<template id="profile">
+<fieldset class="profile"><hr>
+<label>Network name (SSID, empty to not connect):<br><input class="wide" data-key="ssid" maxlength="32"></label>
+<label>Network password:<br><input class="wide" data-key="password" type="password" autocomplete="new-password" minlength="8" maxlength="63"></label>
+<label>BSSID (optional): <input data-key="bssid" size="17" maxlength="17" placeholder="AA:BB:CC:DD:EE:FF"></label>
+<div class="addresses"></div>
+</fieldset></template>
+<hr><button class="plus" type="button" id="addWifi" aria-label="Add wireless network">+</button>
+<button class="plus" type="button" id="removeWifi" aria-label="Remove last wireless network" hidden>−</button>
+<p>2.4 GHz · Networks are tried in order.</p></article>
+<article><h2>Dial address</h2>
+<div id="localURL"></div><p id="localIP"></p>
+<small>Use this address to open the dial’s settings on your network.</small></article>
+<article><h2>Configure Access Point</h2>
+<label>AP SSID (leave empty for no AP):<br><input class="wide" name="apSsid" maxlength="32"></label>
+<label>Hide AP name: <input name="apHidden" type="checkbox"></label>
+<label>AP password (leave empty for open):<br><input class="wide" id="apPass" type="password" autocomplete="new-password" minlength="8" maxlength="63"></label>
+<label>Access Point WiFi channel: <input name="apChannel" type="number" min="1" max="13" required></label>
+<label>AP opens: <select name="apMode">
+<option value="0">No connection after boot</option><option value="1">Disconnected</option>
+<option value="2">Always</option><option value="3">Never (not recommended)</option>
+<option value="4">Temporary (no connection after boot)</option></select></label>
+<div>AP IP: <span id="apIP">Not active</span></div></article></section>
+<section hidden id="controllers"><h1>WLED Controllers</h1>
+<article><h2>Main controller</h2>
+<label>Controller IPv4 address <input name="host" inputmode="decimal" maxlength="15" placeholder="Optional during setup"></label>
+<label>Custom device name <input name="name" maxlength="48" placeholder="Use WLED name"></label>
+<small>Overrides the label on this dial only.</small></article>
+<article><h2>Other WLED controllers</h2>
+<p>Add shortcuts for Go to WLED. The knob controls the main controller above.</p>
+<div id="links"></div><button type="button" id="addLink">+ Add controller</button></article></section>
+<section hidden id="leds"><h1>LED &amp; Hardware Settings</h1><p>Dial display and five RGB LEDs</p>
+<article><h2>Brightness</h2>
+<label>Screen <output></output><input type="range" name="display" min="5" max="100" data-unit="%"></label>
+<label>RGB ring <output></output><input type="range" name="ring" min="0" max="100" data-unit="%"></label>
+<small>The ring follows WLED brightness up to this limit.</small></article>
+<article><h2>Sleep</h2><label>Idle timeout (seconds)<input type="number" name="timeout" min="0" max="3600" required></label>
+<small>0 keeps the dial awake. Tap the screen to wake the display and ring.</small></article></section>
+<section hidden id="controls"><h1>Rotary Controls</h1><p>Fine-tune each click of the knob.</p>
+<article><h2>Rotation</h2>
+<label>Brightness step <output></output><input type="range" name="brightnessStep" min="1" max="64" data-unit=" / 255"></label>
+<label>Hue step <output></output><input type="range" name="hueStep" min="1" max="45" data-unit="°"></label>
+<label><input type="checkbox" name="reverse">Reverse direction on all pages</label></article>
+<article><h2>Presets</h2><label>Selection delay <output></output><input type="range" name="presetDelay" min="100" max="3000" data-unit=" ms"></label>
+<small>Pause for this long after turning to recall the highlighted preset.</small></article></section>
+<button type="button" id="discard">Discard edits</button>
+</form>
+<section hidden id="sec"><h1>Security &amp; Update Setup</h1><p>WLED Dial 0.6.6 · CrowPanel 1.28″</p>
+<article><h2>Backup &amp; restore</h2><p>Download saved settings without the Wi-Fi password. Import a backup to review before saving.</p>
+<button id="backup">Backup configuration</button><button id="import">Restore configuration</button><input hidden type="file" id="file" accept=".json"></article>
+<article><h2>Maintenance</h2><p>Hold the touchscreen for 1.5 seconds to see the code for updates and resets.</p>
+<label>Maintenance code<input type="password" id="code" inputmode="numeric" maxlength="8" autocomplete="off"></label>
+<label>Firmware image<input type="file" id="image" accept=".bin"></label>
+<small>Use the CrowPanel firmware.bin application only. Keep power connected.</small><br>
+<button id="update">Manual OTA Update</button></article>
+<article><h2>Factory reset</h2><p>Clear saved dial settings and return to the setup hotspot.</p><button id="reset">Reset dial</button></article>
+</section>
+<section hidden id="wled"><h1>Go to WLED</h1><nav id="choices" aria-label="Choose a WLED controller"></nav></section>
+<p id="msg" role="status" aria-live="polite"></p>
+</main>
+<script>
+const $=id=>document.getElementById(id),form=$('settings'),fields=form.elements;
+let saved,busy=false,device={},scanTarget;
+const simple=['host','name','apSsid','apHidden','apChannel','apMode','display','ring','timeout','brightnessStep','hueStep','presetDelay','reverse'];
+function route(){
+ const page=$(location.hash.slice(1));
+ const visible=page?.tagName==='SECTION';
+ document.querySelectorAll('section').forEach(s=>s.hidden=s!==page);
+ $('menu').hidden=visible;$('top').hidden=!visible;
+ form.hidden=$('save').hidden=!visible||!form.contains(page);
+ $('save').textContent=page===$('wifi')?'Save & Connect':'Save & Restart';
+ $('msg').textContent='';window.scrollTo(0,0);
+}
+function openPage(id){history.replaceState(null,'','#'+id);route()}
+document.querySelectorAll('#menu button').forEach(t=>t.onclick=()=>location.hash=t.dataset.page);
+$('back').onclick=()=>location.hash='';
+$('help').onclick=()=>alert('Settings apply to the dial only. Save to restart with all your edits. Hold the touchscreen for the web address and maintenance code. For recovery, hold the knob while powering on.');
+window.onhashchange=route;route();
+function refresh(){
+ form.querySelectorAll('[type=range]').forEach(x=>x.previousElementSibling.value=x.value+x.dataset.unit);
+}
+form.oninput=refresh;
+const profileRows=()=>[...$('profiles').children];
+const field=(row,k)=>row.querySelector('[data-key="'+k+'"]');
+function passwordBox(box,keep){
+ box.value=keep?'********':'';
+ box.dataset.keep=keep?'1':'';
+ box.oninput=()=>box.dataset.keep='';
+ box.onfocus=()=>{if(box.dataset.keep)box.select()};
+}
+function wifiButtons(){
+ const count=profileRows().length;
+ $('addWifi').hidden=count>=4;$('removeWifi').hidden=count<=1;
+}
+function addWifi(data={}){
+ const row=$('profile').content.firstElementChild.cloneNode(true);
+ const ssid=field(row,'ssid'),pw=field(row,'password');
+ ssid.value=data.ssid||'';field(row,'bssid').value=data.bssid||'';
+ passwordBox(pw,!!ssid.value&&[saved,...(saved.extra||[])].some(p=>p.ssid===ssid.value));
+ ssid.oninput=()=>{if(pw.dataset.keep)passwordBox(pw,false)};
+ ssid.onfocus=()=>scanTarget=ssid;
+ for(const [key,label,initial] of [['ip','Static IP (leave at 0.0.0.0 for DHCP)','0.0.0.0'],['gateway','Static gateway:','0.0.0.0'],['mask','Static subnet mask:','255.255.255.0']]){
+  const wrap=document.createElement('div'),group=document.createElement('div');
+  wrap.textContent=label;group.className='address';group.dataset.key=key;
+  const parts=(data[key]??initial).split('.');
+  if(parts.length!==4||parts.some(v=>!/^[0-9]{1,3}$/.test(v)||+v>255))throw Error('Invalid IP field.');
+  parts.forEach((part,i)=>{
+   const input=document.createElement('input');
+   input.inputMode='numeric';input.maxLength=3;input.required=true;input.pattern='[0-9]{1,3}';
+   input.value=part;input.setAttribute('aria-label',key+' octet '+(i+1));
+   input.onfocus=()=>input.select();
+   if(i)group.append('.');group.append(input);
+  });
+  wrap.append(group);row.querySelector('.addresses').append(wrap);
+ }
+ $('profiles').append(row);scanTarget=ssid;wifiButtons();
+}
+function readWifi(row){
+ const p={ssid:field(row,'ssid').value,bssid:field(row,'bssid').value.trim()};
+ const pw=field(row,'password');
+ if(!pw.dataset.keep)p.password=pw.value;
+ for(const key of ['ip','gateway','mask']){
+  p[key]=[...field(row,key).children].map(x=>Number(x.value)).join('.');
+ }
+ return p;
+}
+$('addWifi').onclick=()=>{addWifi();scanTarget.focus()};
+$('removeWifi').onclick=()=>{$('profiles').lastElementChild.remove();scanTarget=field($('profiles').lastElementChild,'ssid');wifiButtons()};
+$('scan').onclick=async()=>{
+ const b=$('scan'),list=$('networks');b.disabled=true;b.textContent='Scanning…';list.hidden=true;
+ try{
+  const r=await fetch('/scan',{method:'POST',headers:{'X-Dial':'settings'}});
+  if(!r.ok)throw Error();
+  const names=await r.json();list.replaceChildren(new Option('Select network',''));
+  for(const name of names)list.add(new Option(name,name));
+  list.hidden=!names.length;$('msg').textContent=names.length?'':'No networks found.';
+ }catch{$('msg').textContent='Scan unavailable. Enter the network name manually.'}
+ finally{b.disabled=false;b.textContent='Scan'}
+};
+$('networks').onchange=e=>{
+ if(!e.target.value||!scanTarget)return;
+ const row=scanTarget.closest('fieldset');
+ if(scanTarget.value!==e.target.value){passwordBox(field(row,'password'),false);field(row,'bssid').value=''}
+ scanTarget.value=e.target.value;field(row,'password').focus();e.target.value='';
+};
+function destinations(s){
+ const all=[s,...s.links].filter(item=>item.host);
+ if(!all.length)return;
+ $('controller').hidden=false;
+ $('controller').href=all.length===1?'http://'+all[0].host+'/':'#wled';
+ for(const item of all){
+  const a=document.createElement('a');
+  a.href='http://'+item.host+'/';
+  a.textContent=item.name||item.host;
+  if(item.name){
+   const sub=document.createElement('small');sub.textContent=item.host;a.append(sub);
+  }
+  $('choices').append(a);
+ }
+}
+function addLink(item={host:'',name:''}){
+ const row=document.createElement('fieldset');
+ row.innerHTML='<label>IPv4 address <input required maxlength="15" inputmode="decimal"></label>'+
+  '<label>Name <input maxlength="48" placeholder="Optional"></label><button type="button">Remove</button>';
+ row.elements[0].value=item.host;row.elements[1].value=item.name;
+ row.querySelector('button').onclick=()=>{row.remove();$('addLink').disabled=false};
+ $('links').append(row);$('addLink').disabled=$('links').childElementCount>=7;
+}
+$('addLink').onclick=()=>addLink();
+function fill(data){
+ if(data.version!==1)throw Error('Unsupported backup version.');
+ const links=data.links??[];
+ if(!Array.isArray(links)||links.length>7||links.some(x=>typeof x.host!=='string'||typeof x.name!=='string'))throw Error();
+ data={apSsid:saved.apSsid,apChannel:1,apMode:0,apHidden:false,...data};
+ if(typeof data.ssid!=='string'||!Array.isArray(data.extra??[])||(data.extra??[]).length>3)throw Error();
+ for(const k of simple){
+  if(typeof data[k]!==typeof saved[k])throw Error('Incomplete backup.');
+  const x=fields.namedItem(k);
+  if(x.type==='range' && (!Number.isInteger(data[k])||data[k]<+x.min||data[k]>+x.max))throw Error('Invalid backup range.');
+ }
+ for(const k of simple){
+  const x=fields.namedItem(k);
+  if(x.type==='checkbox')x.checked=data[k];else x.value=data[k];
+ }
+ $('links').replaceChildren();$('addLink').disabled=false;links.forEach(addLink);
+ $('profiles').replaceChildren();addWifi(data);(data.extra||[]).forEach(addWifi);
+ scanTarget=field($('profiles').firstElementChild,'ssid');
+ passwordBox($('apPass'),device.apProtected);refresh();
+}
+async function statusCheck(){
+ if(busy)return;
+ try{const r=await fetch('/status');if(!r.ok)throw Error();$('status').textContent=await r.text()}
+ catch{$('status').textContent='Offline'}
+ $('status').classList.toggle('online',$('status').textContent==='WLED connected');
+}
+statusCheck();setInterval(statusCheck,8000);
+Promise.all(['/settings','/device'].map(url=>fetch(url).then(r=>r.json()))).then(([s,info])=>{
+ device=info;
+ $('localURL').textContent=info.url;$('localIP').textContent=info.ip?'Dial IP: '+info.ip:'';
+ $('apIP').textContent=info.apIP||'Not active';
+ saved=s;fill(s);$('save').disabled=false;
+ destinations(s);
+ if(!s.ssid&&!location.hash)location.hash='wifi';
+})
+ .catch(()=>$('msg').textContent='Could not read settings. Reload this page.');
+$('discard').onclick=()=>{if(saved)fill(saved);$('msg').textContent='Edits discarded.'};
+async function post(path,body){
+ if(busy)return;
+ busy=true;
+ const headers={'X-Dial':'settings'};
+ if(path==='/settings')headers['Content-Type']='application/json';
+ else headers['X-Dial-Code']=$('code').value;
+ $('msg').textContent=path==='/update'?'Installing firmware… keep power connected.':'Saving…';
+ try{
+  const r=await fetch(path,{method:'POST',headers,body});
+  if(!r.ok)throw Error(await r.text());
+  $('msg').textContent=path==='/reset'||(path==='/settings'&&!JSON.parse(body).ssid)?'Restarting. Join the Wi-Fi shown on the dial.':'Restarting. Rejoin your Wi-Fi and open '+device.url+' or the address on the dial.';
+  $('status').textContent='Restarting';
+ }catch(e){busy=false;$('msg').textContent=e.message}
+}
+form.addEventListener('invalid',e=>{
+ openPage(e.target.closest('section').id);
+},true);
+form.onsubmit=e=>{
+ e.preventDefault();if(!saved)return;
+ const links=[...$('links').children].map(row=>({host:row.elements[0].value.trim(),name:row.elements[1].value.trim()}));
+ const profiles=profileRows().map(readWifi).filter(p=>p.ssid);
+ const data={version:1,links,...(profiles[0]||{ssid:'',password:''}),extra:profiles.slice(1)};
+ for(const k of simple){
+  const x=fields.namedItem(k);
+  data[k]=x.type==='checkbox'?x.checked:['range','number','select-one'].includes(x.type)?+x.value:x.value;
+ }
+ const hosts=[data.host,...links.map(x=>x.host)].filter(Boolean);
+ if(new Set(hosts).size!==hosts.length){openPage('controllers');$('msg').textContent='Use a different IPv4 address for each controller.';return}
+ if(!$('apPass').dataset.keep)data.apPassword=$('apPass').value;
+ if(profiles.some(p=>p.ip!=='0.0.0.0'&&hosts.includes(p.ip))){openPage('controllers');$('msg').textContent='The dial needs its own IP, different from each WLED controller.';return}
+ post('/settings',JSON.stringify(data));
+};
+$('backup').onclick=()=>{
+ if(!saved)return;
+ const a=document.createElement('a');a.download='dial-settings.json';
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(saved,null,2)],{type:'application/json'}));
+ a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};
+$('import').onclick=()=>$('file').click();
+$('file').onchange=async e=>{
+ try{const f=e.target.files[0];if(!f||f.size>3584)throw Error();fill(JSON.parse(await f.text()));openPage('wifi');
+ $('msg').textContent='Backup loaded. Review settings and re-enter Wi-Fi credentials if needed before saving.'}
+ catch{$('msg').textContent='Invalid settings backup.'}e.target.value='';
+};
+$('update').onclick=()=>{
+ const f=$('image').files[0];
+ if(!f||!f.name.toLowerCase().endsWith('.bin')){$('msg').textContent='Choose a firmware.bin file.';return}
+ if(confirm('Install this firmware and restart the dial?'))post('/update',f);
+};
+$('reset').onclick=()=>{if(confirm('Erase all saved dial settings and restart in setup mode?'))post('/reset','')};
+</script></html>)DIAL";

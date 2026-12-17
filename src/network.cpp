@@ -8,7 +8,9 @@
 #include <esp_netif.h>
 #include <esp_wifi.h>
 
-#include "settings.h"
+#include "config.h"
+#include "web.h"
+#include <ESPmDNS.h>
 #include "wled.h"
 
 namespace network {
@@ -88,7 +90,7 @@ bool exchange(esp_http_client_handle_t client, const dial::Request &request, Rep
 
 bool perform(const dial::Request &request, Reply &result) {
     esp_http_client_config_t cfg = {};
-    cfg.host = dial_config::wled_host;
+    cfg.host = config::active.host.c_str();
     cfg.port = 80;
     cfg.path = request.kind == dial::Kind::Info ? "/json/info" :
                request.kind == dial::Kind::List ? "/presets.json" : "/json/state";
@@ -122,13 +124,27 @@ void retryDhcp() {
     Serial.printf("Wi-Fi: DHCP retry result=%d RSSI=%d\n", int(result), int(WiFi.RSSI()));
 }
 
-void startStation() {
-    WiFi.mode(WIFI_STA);
+std::atomic<bool> usingDhcp{true};
+
+void startStation(const config::WifiProfile &profile) {
+    WiFi.mode(web::inSetup() ? WIFI_AP_STA : WIFI_STA);
     WiFi.setSleep(false);
     WiFi.setScanMethod(WIFI_ALL_CHANNEL_SCAN);
     WiFi.setSortMethod(WIFI_CONNECT_AP_BY_SIGNAL);
+    WiFi.setMinSecurity(profile.password.empty() ? WIFI_AUTH_OPEN : WIFI_AUTH_WPA2_PSK);
+    IPAddress ip, gateway, mask;
+    usingDhcp = profile.dhcp();
+    if (!profile.dhcp()) {
+        ip.fromString(profile.ip.c_str());
+        gateway.fromString(profile.gateway.c_str());
+        mask.fromString(profile.mask.c_str());
+    }
+    // A zero local address explicitly re-enables DHCP after a static profile.
+    if (!WiFi.config(ip, gateway, mask, gateway)) return;
     WiFi.setAutoReconnect(true);
-    WiFi.begin(dial_config::wifi_ssid, dial_config::wifi_password);
+    uint8_t bssid[6];
+    WiFi.begin(profile.ssid.c_str(), profile.password.c_str(), 0,
+               config::parseBssid(profile.bssid, bssid) ? bssid : nullptr);
 }
 
 void worker(void *) {
@@ -137,14 +153,21 @@ void worker(void *) {
         ++disconnects;
         Serial.printf("Wi-Fi disconnected: reason %u\n", info.wifi_sta_disconnected.reason);
     }, ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
-    WiFi.onEvent([](WiFiEvent_t) { Serial.println("Wi-Fi: DHCP ready"); },
+    WiFi.onEvent([](WiFiEvent_t) { Serial.println(usingDhcp ? "Wi-Fi: DHCP ready" : "Wi-Fi: static IP ready"); },
                  ARDUINO_EVENT_WIFI_STA_GOT_IP);
     WiFi.onEvent([](WiFiEvent_t) { Serial.println("Wi-Fi: associated"); },
                  ARDUINO_EVENT_WIFI_STA_CONNECTED);
     WiFi.onEvent([](WiFiEvent_t) { ++disconnects; }, ARDUINO_EVENT_WIFI_STA_LOST_IP);
-    startStation();
+    const auto &s = config::active;
+    size_t index = 0;
+    startStation(s);
+    if (s.apMode == config::Always) web::hotspot();
     uint32_t lastAttempt = millis();
     uint32_t lastOnline = lastAttempt;
+    uint32_t lastAddress = lastAttempt;
+    bool advertised = false;
+    bool connectedOnce = false, temporaryExpired = false;
+    uint32_t opened = 0;
     uint32_t associationStart = lastAttempt;
     bool retriedDhcp = false;
     uint32_t lastInfo = 0;
@@ -153,21 +176,44 @@ void worker(void *) {
     for (;;) {
         const auto status = WiFi.status();
         const uint32_t now = millis();
-        if (status == WL_CONNECTED) lastOnline = now;
+        if (status == WL_CONNECTED) {
+            connectedOnce = true;
+            lastAddress = lastOnline = now;
+            if (s.apMode != config::Always && web::inSetup() && !WiFi.softAPgetStationNum())
+                web::stopHotspot();
+            if (!advertised && (advertised = MDNS.begin(config::hostname)))
+                MDNS.addService("http", "tcp", 80);
+        } else if (now - lastAddress >= 60000 && !web::inSetup() &&
+                   (s.apMode == config::Disconnected || s.apMode == config::Always ||
+                    (!connectedOnce && !temporaryExpired))) {
+            if (web::hotspot()) opened = now;
+            lastAddress = now;
+        }
+        if (s.apMode == config::Temporary && web::inSetup() &&
+            now - opened >= 300000 && !WiFi.softAPgetStationNum()) {
+            web::stopHotspot();
+            temporaryExpired = true;
+        }
         // Bound total time offline even if association keeps flapping.
         // Reset only the station, never the UI or stored settings.
-        if (now - lastOnline >= 30000 && !WiFi.isConnected()) {
+        const bool canRestart = !web::inSetup() || (!s.extra.empty() && !WiFi.softAPgetStationNum());
+        if (canRestart && now - lastOnline >= (s.extra.empty() ? 30000U : 15000U) && !WiFi.isConnected()) {
             Serial.println("Wi-Fi: restarting station");
             ++disconnects;
-            WiFi.mode(WIFI_OFF);
+            if (advertised) MDNS.end();
+            advertised = false;
+            if (web::inSetup()) WiFi.disconnect(false, false);
+            else WiFi.mode(WIFI_OFF);
             vTaskDelay(pdMS_TO_TICKS(300));
-            startStation();
+            index = (index + 1) % (s.extra.size() + 1);
+            if (index) startStation(s.extra[index - 1]);
+            else startStation(s);
             lastOnline = associationStart = lastAttempt = millis();
             retriedDhcp = false;
             continue;
         }
         if (status == WL_IDLE_STATUS) {
-            if (!retriedDhcp && now - associationStart >= 10000) {
+            if (usingDhcp && !retriedDhcp && now - associationStart >= 10000) {
                 retryDhcp();
                 retriedDhcp = true;
             }
@@ -221,14 +267,11 @@ void worker(void *) {
 const char *deviceName() { return displayedName.text; }
 
 bool configured() {
-    IPAddress address;
-    return dial_config::populated && address.fromString(dial_config::wled_host) &&
-           address[0] != 0 && address[0] < 224 &&
-           address.toString() == dial_config::wled_host;
+    return !config::active.ssid.empty() && !config::active.host.empty();
 }
 
 bool begin() {
-    if (!configured()) return false;
+    if (config::active.ssid.empty()) return false;
     body = static_cast<char *>(ps_malloc(maxList));
     capacity = body ? maxList : maxBody;
     if (!body) body = static_cast<char *>(malloc(maxBody));

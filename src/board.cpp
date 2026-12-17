@@ -20,6 +20,8 @@ constexpr int phaseA = 45, phaseB = 42, buttonPin = 41;
 constexpr int pixelPin = 48, pixelCount = 5;
 constexpr uint8_t touchAddress = 0x15;
 constexpr int size = 240;
+uint32_t lastActivity, infoStarted;
+bool infoVisible = false;
 
 class Panel : public lgfx::LGFX_Device {
     lgfx::Bus_SPI bus;
@@ -96,11 +98,11 @@ bool startPanel() {
     lv_display_set_flush_cb(display, flush);
     lv_display_set_buffers(display, strip, nullptr, bytes, LV_DISPLAY_RENDER_MODE_PARTIAL);
 
-    // Arduino-ESP32 2.x uses LEDC channel numbers. Fixed panel duty, even when WLED is off.
+    // Arduino-ESP32 2.x uses LEDC channel numbers.
     constexpr int channel = 0;
     if (!ledcSetup(channel, 5000, 8)) return false;
     ledcAttachPin(backlight, channel);
-    ledcWrite(channel, 127);
+    ledcWrite(channel, config::active.display * 255 / 100);
     return true;
 }
 
@@ -145,7 +147,12 @@ dial::Swipe readTouch(uint32_t now, dial::Dial &dial) {
     const int yHigh = Wire1.read() & 0x0f;
     const int y = (yHigh << 8) | Wire1.read();
     if (down && (x >= size || y >= size)) return dial::Swipe::None;
+    if (down) lastActivity = now;
     const auto direction = gesture.sample(down, x, y, code, now);
+    if (gesture.held(now)) {
+        infoVisible = true;
+        infoStarted = now;
+    }
     if (gesture.doubleTap()) {
         Serial.println("Double tap");
         dial.undo();
@@ -185,6 +192,7 @@ bool begin() {
 }
 
 void startInputs() {
+    lastActivity = millis();
     pinMode(phaseA, INPUT);
     pinMode(phaseB, INPUT);
     pinMode(buttonPin, INPUT_PULLUP);
@@ -198,21 +206,42 @@ void startInputs() {
     Serial.printf("Encoder: %s; switch: pull-up\n", edges ? "armed" : "queue failed");
 }
 
+bool bootHeld() { return digitalRead(buttonPin) == LOW; }
+
+bool showAddress(uint32_t now) {
+    if (now - infoStarted >= 20000) infoVisible = false;
+    return infoVisible;
+}
+
+bool asleep(uint32_t now, bool keepAwake) {
+    if (keepAwake) lastActivity = now;
+    const bool sleep = config::active.timeout && now - lastActivity >= config::active.timeout * 1000U;
+    static bool off = false;
+    if (sleep != off) ledcWrite(0, sleep ? 0 : config::active.display * 255 / 100);
+    off = sleep;
+    return off;
+}
+
 void poll(dial::Dial &dial, uint32_t now) {
     uint8_t value;
     while (edges && xQueueReceive(edges, &value, 0) == pdTRUE) {
         const int step = encoder.sample(value);
         if (step) {
+            infoVisible = false;
+            lastActivity = now;
             Serial.println(step > 0 ? "CW" : "CCW");
             dial.turn(step, now);
         }
     }
     if (button.sample(digitalRead(buttonPin) == LOW, now)) {
+        infoVisible = false;
+        lastActivity = now;
         Serial.println("Press");
         dial.press();
     }
     const auto swipe = readTouch(now, dial);
     if (swipe != dial::Swipe::None) {
+        infoVisible = false;
         Serial.println(swipe == dial::Swipe::Up ? "Swipe up" : "Swipe down");
         dial.swipe(swipe);
     }

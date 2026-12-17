@@ -30,6 +30,7 @@ def main():
 
     test("controls", f"-I{deps}/ArduinoJson/src", "src/wled.cpp",
          "tests/controls.cpp", "tests/wled.cpp")
+    test("config", f"-I{deps}/ArduinoJson/src", "src/config.cpp", "tests/config.cpp")
 
     config = configparser.ConfigParser()
     config.read(root / "platformio.ini")

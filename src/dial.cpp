@@ -44,8 +44,7 @@ Rgb Dial::ring() const {
     // Approximate the separate W channel on the panel's five RGB pixels.
     auto scale = [&](int channel) -> uint8_t {
         const int mixed = std::min(255, channel + std::max(0, desired.white));
-        // Half-scale only the physical pixels, including the mixed white.
-        return (mixed * desired.brightness + 255) / 510;
+        return (mixed * desired.brightness * ringPercent + 12750) / 25500;
     };
     return {scale(desired.rgb.r), scale(desired.rgb.g), scale(desired.rgb.b)};
 }
@@ -107,6 +106,7 @@ void Dial::undo() {
 
 void Dial::turn(int steps, uint32_t now) {
     if (!editable() || !steps || undoRequested) return;
+    if (reverse) steps = -steps;
     if (active == Mode::Presets) {
         const int n = int(catalog.size());
         if (!n) return;
@@ -120,11 +120,11 @@ void Dial::turn(int steps, uint32_t now) {
     Light target = desired;
     const Kind kind = active == Mode::Brightness ? Kind::Brightness : Kind::Colour;
     if (active == Mode::Brightness) {
-        const int64_t raw = desired.brightness + int64_t(steps) * 12;
+        const int64_t raw = desired.brightness + int64_t(steps) * brightnessStep;
         target.brightness = raw < 1 ? 1 : raw > 255 ? 255 : raw;
         if (target.brightness == desired.brightness) return;
-    } else if (desired.segment >= 0 && steps % 72) {
-        target.rgb = wheel(hueOf(desired.rgb) + (steps % 72) * 5);
+    } else if (desired.segment >= 0 && (steps % 360) * hueStep % 360) {
+        target.rgb = wheel(hueOf(desired.rgb) + (steps % 360) * hueStep);
         target.effect = target.palette = 0;
     } else {
         return;
@@ -174,7 +174,7 @@ Request Dial::next(uint32_t now) {
         undoKind = Kind::Idle;
         undoRequested = false;
         awaitingState = true;
-    } else if (browsing() && now - lastTurn >= settleMs) {
+    } else if (browsing() && now - lastTurn >= presetDelay) {
         remember(Kind::Preset);
         request.kind = Kind::Preset;
         request.value.preset = pendingPreset;

@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 #include "input.h"
+#include "config.h"
 
 namespace dial {
 
@@ -44,6 +45,13 @@ struct Request {
 class Dial {
 public:
     explicit Dial(bool configured);
+    void configure(const config::Settings &s) {
+        ringPercent = s.ring;
+        brightnessStep = s.brightnessStep;
+        hueStep = s.hueStep;
+        reverse = s.reverse;
+        presetDelay = s.presetDelay;
+    }
     const Light &light() const { return desired; }
     Link link() const { return connection; }
     Mode mode() const { return active; }
@@ -66,6 +74,9 @@ public:
     void disconnected();
 
 private:
+    int ringPercent = 50, brightnessStep = 12, hueStep = 5;
+    bool reverse = false;
+    uint32_t presetDelay = 450;
     bool editable() const;
     void edit(Kind kind, const Light &value);
     void reconcile(const Light &sample);
