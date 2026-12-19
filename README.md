@@ -2,7 +2,6 @@
   <img src="site/images/wled-dial-banner.png" width="100%" alt="WLED Dial">
 </p>
 <p align="center">
-  <img src="site/images/badges/firmware.svg" alt="Development build v0.7.8">
   <a href="https://github.com/Elecrow-RD/CrowPanel-1.28inch-HMI-ESP32-Rotary-Display-240-240-IPS-Round-Touch-Knob-Screen"><img src="site/images/badges/board.svg" alt="CrowPanel ESP32-S3"></a>
   <a href="https://platformio.org/"><img src="site/images/badges/build.svg" alt="Build with PlatformIO"></a>
   <a href="https://kno.wled.ge/interfaces/json-api/"><img src="site/images/badges/api.svg" alt="WLED JSON API"></a>
