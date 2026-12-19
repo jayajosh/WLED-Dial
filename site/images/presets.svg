@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Presets, Aurora" width="320" height="320" viewBox="0 0 320 320" font-family="Arial,Helvetica,sans-serif" text-anchor="middle">
+<defs>
+<linearGradient id="rim" x1="0%" x2="82%" y1="0%" y2="100%"><stop offset="0%" stop-color="#070a0d"/><stop offset="9%" stop-color="#424c56"/><stop offset="17%" stop-color="#88939d"/><stop offset="26%" stop-color="#323842"/><stop offset="43%" stop-color="#12161b"/><stop offset="60%" stop-color="#272e35"/><stop offset="80%" stop-color="#080b0e"/><stop offset="92%" stop-color="#494f59"/><stop offset="100%" stop-color="#080b0c"/></linearGradient>
+<linearGradient id="knurl" x1="0%" x2="82%" y1="0%" y2="100%"><stop offset="0%" stop-color="#9fa8ae"/><stop offset="18%" stop-color="#bcc5d0"/><stop offset="33%" stop-color="#475060"/><stop offset="56%" stop-color="#232830"/><stop offset="71%" stop-color="#3e444b"/><stop offset="90%" stop-color="#7a848c"/><stop offset="100%" stop-color="#262a2f"/></linearGradient>
+<linearGradient id="lip" x1="0%" x2="82%" y1="0%" y2="100%"><stop offset="0%" stop-color="#2a3037"/><stop offset="10%" stop-color="#e0e4e9"/><stop offset="27%" stop-color="#434c55"/><stop offset="49%" stop-color="#151d23"/><stop offset="63%" stop-color="#64686f"/><stop offset="75%" stop-color="#23272c"/><stop offset="92%" stop-color="#7c848b"/><stop offset="100%" stop-color="#192933"/></linearGradient>
+<radialGradient id="screen" cx="30%" cy="16%" r="90%"><stop offset="0%" stop-color="#20252d"/><stop offset="37%" stop-color="#0c1016"/><stop offset="95%" stop-color="#030509"/><stop offset="100%" stop-color="#090b11"/></radialGradient>
+<linearGradient id="glass" x1="0%" x2="82%" y1="0%" y2="100%"><stop offset="0%" stop-color="#ffffff" stop-opacity="0.09"/><stop offset="38%" stop-color="#ffffff" stop-opacity="0.013"/><stop offset="42%" stop-color="#ffffff" stop-opacity="0"/><stop offset="100%" stop-color="#ffffff" stop-opacity="0"/></linearGradient>
+<linearGradient id="light" x1="0%" x2="82%" y1="0%" y2="100%"><stop offset="0%" stop-color="#34b9ff"/><stop offset="58%" stop-color="#33e6f2"/><stop offset="100%" stop-color="#4bf9bb"/></linearGradient>
+<radialGradient id="gem" cx="30%" cy="16%" r="90%"><stop offset="0%" stop-color="#b7fff4"/><stop offset="22%" stop-color="#40fce2"/><stop offset="74%" stop-color="#09e9c4"/><stop offset="100%" stop-color="#00bbac"/></radialGradient>
+</defs>
+<g id="chassis">
+<circle cx="160" cy="161" r="147" fill="#0c0e11" stroke="#3b4047" stroke-width="1"/>
+<circle cx="160" cy="158" r="149" fill="#17191c" stroke="url(#rim)" stroke-width="2"/>
+<circle cx="160" cy="153" r="148" fill="url(#rim)" stroke="#41464e" stroke-width=".8"/>
+<circle cx="160" cy="153" r="144.5" fill="none" stroke="url(#knurl)" stroke-width="6.5" stroke-dasharray="1.15 2.25"/>
+<circle cx="160" cy="153" r="141" fill="#1a1c21" stroke="url(#lip)" stroke-width="2.8"/>
+<circle cx="160" cy="153" r="138" fill="url(#rim)" stroke="#07080b" stroke-width="1.25"/>
+<circle cx="160" cy="153" r="132" fill="#06070a" stroke="url(#lip)" stroke-width="1.8"/>
+<circle cx="160" cy="153" r="129" fill="url(#screen)" stroke="#000" stroke-width="1.3"/>
+<circle cx="160" cy="153" r="125.5" fill="none" stroke="#353e49" stroke-width=".8" opacity=".68"/>
+</g>
+<g id="presets">
+<g fill="none" stroke-width="13" stroke-linecap="round">
+<path id="p0" d="M71.35 86.2A111 111 0 0 1 248.65 86.2" stroke="#43edb9"/>
+<path id="p1" d="M262.18 109.63A111 111 0 0 1 173.53 263.17" stroke="#ab7cff"/>
+<path id="p2" d="M146.47 263.17A111 111 0 0 1 57.82 109.63" stroke="#ff8942"/>
+</g>
+<g id="preset-pointer"><path d="M153 60h14l-7 9z" fill="white"/><circle cx="160" cy="42" r="5" fill="white"/></g>
+<path d="M140 109v-9m8 16V93m8 17V99m8 18V91m8 22V95m8 15v-8" stroke-linecap="round" stroke-width="4.2" stroke="#43edb9" id="wave"/>
+<text id="preset-label" x="160" y="170" font-size="39" font-weight="700" fill="#f9fbff" letter-spacing="-1">Aurora</text>
+<text id="p-label" x="160" y="207" font-size="20" font-weight="500" fill="#d8e3ef" letter-spacing="0">Presets</text>
+<text id="count" x="160" y="238" font-size="15" font-weight="500" fill="#92a0b3" letter-spacing="0">1 / 3</text>
+</g>
+<circle cx="160" cy="153" r="128" fill="url(#glass)" />
+</svg>

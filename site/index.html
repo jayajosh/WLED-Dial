@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="en-GB" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="A rotary controller for WLED on the Elecrow CrowPanel. Explore the controls, try the dial and see how to build the firmware.">
+  <meta name="theme-color" content="#0d1117">
+  <title>WLED Dial · A rotary controller for WLED</title>
+  <link rel="icon" type="image/png" sizes="300x300" href="./images/wled-dial-logo.png">
+  <link rel="apple-touch-icon" href="./images/wled-dial-logo.png">
+  <link rel="stylesheet" href="./style.css">
+  <script defer src="./demo.js"></script>
+</head>
+<body id="readme">
+<a class="skip" href="#content">Skip to the README</a>
+<header class="site-head">
+  <nav aria-label="Project navigation">
+    <a class="brand" href="#readme"><img width="36" height="36" src="./images/wled-dial-logo.png" alt="">WLED Dial</a>
+    <div class="links">
+      <a href="#readme" aria-current="location">README</a>
+      <a href="#quick-start">Quick start</a>
+      <a href="#roadmap">Roadmap</a>
+    </div>
+    <button class="try" data-open="0" aria-haspopup="dialog"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M6.4 4.9a1.15 1.15 0 0 1 1.72-1L21 11a1.14 1.14 0 0 1 0 2L8.12 20.1a1.15 1.15 0 0 1-1.72-1z"/></svg>Try the dial</button>
+    <button id="theme" aria-label="Switch to light mode" title="Switch to light mode">
+      <svg class="icon sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4.2 4.2l1.5 1.5m12.6 12.6 1.5 1.5M4.2 19.8l1.5-1.5M18.3 5.7l1.5-1.5"/></svg>
+      <svg class="icon moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 13a9.5 9.5 0 0 1-10-10 9.35 9.35 0 1 0 10 10Z"/></svg>
+    </button>
+  </nav>
+</header>
+<main id="content">
+<article class="markdown">
+<p class="banner">
+  <img src="./images/wled-dial-banner.png" width="1957" height="300" alt="WLED Dial">
+</p>
+<p class="badges">
+  <img src="./images/badges/firmware.svg" alt="Development build v0.5.5">
+  <a href="https://github.com/Elecrow-RD/CrowPanel-1.28inch-HMI-ESP32-Rotary-Display-240-240-IPS-Round-Touch-Knob-Screen"><img src="./images/badges/board.svg" alt="CrowPanel ESP32-S3"></a>
+  <a href="https://platformio.org/"><img src="./images/badges/build.svg" alt="Build with PlatformIO"></a>
+  <a href="https://kno.wled.ge/interfaces/json-api/"><img src="./images/badges/api.svg" alt="WLED JSON API"></a>
+  <a href="https://kno.wled.ge/"><img src="./images/badges/wiki.svg" alt="WLED documentation"></a>
+  <a href="https://wled.discourse.group/"><img src="./images/badges/forum.svg" alt="WLED community forum"></a>
+</p>
+
+<h1 id="welcome-to-wled-dial-wave">Welcome to WLED Dial! 👋</h1>
+<p><strong>WLED Dial</strong> is a rotary remote for <a href="https://github.com/wled/WLED">WLED</a>. Turn it to dim the lights, press it for power, or swipe the round screen to pick a colour or browse your presets.</p>
+<p>The dial runs on an <strong><a href="https://www.elecrow.com/crowpanel-1-28inch-hmi-esp32-rotary-display-240-240-ips-round-touch-knob-screen.html">Elecrow CrowPanel 1.28″</a></strong> and talks directly to your existing WLED controller over Wi-Fi. Your LED strips stay connected to WLED. You can keep using the app alongside the dial.</p>
+<h2 id="controls">🎛️ User interface</h2>
+<p class="screens">
+  <button type="button" data-open="0" aria-label="Try brightness mode" aria-haspopup="dialog"><img src="./images/brightness.svg" alt="Brightness at 72 percent"></button>
+  <button type="button" data-open="1" aria-label="Try colour mode" aria-haspopup="dialog"><img src="./images/colour.svg" alt="Colour wheel with turquoise selected"></button>
+  <button type="button" data-open="2" aria-label="Try presets mode" aria-haspopup="dialog"><img src="./images/presets.svg" alt="Preset wheel with Aurora selected"></button>
+</p>
+
+<p class="caption"><em>Illustrations of the three dial modes. Preset names come from your WLED controller.</em></p>
+<div class="scroll-table"><table>
+<thead>
+<tr class="header">
+<th>Control</th>
+<th>What happens</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Press</td>
+<td>Switch the lights on or off and remember the last brightness.</td>
+</tr>
+<tr class="even">
+<td>Swipe up or down</td>
+<td>Move between Brightness, Colour and Presets without changing the lights.</td>
+</tr>
+<tr class="odd">
+<td>Turn in Brightness</td>
+<td>Dim or brighten the strip while the current effect keeps running.</td>
+</tr>
+<tr class="even">
+<td>Turn in Colour</td>
+<td>Choose a hue and switch the main segment to Solid. Your saved preset stays intact.</td>
+</tr>
+<tr class="odd">
+<td>Turn in Presets</td>
+<td>Browse the list. Pause on a preset for 450 ms to recall it.</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="features">⚙️ Features</h2>
+<ul>
+<li><strong>Local control.</strong> The dial uses WLED’s <a href="https://kno.wled.ge/interfaces/json-api/">JSON API</a> over your network. It works without a cloud account, broker or Home Assistant.</li>
+<li><strong>Two-way updates.</strong> Change the brightness in WLED and the dial picks it up on its next refresh.</li>
+<li><strong>Startup behaviour.</strong> The dial reads the current state first, so powering it up leaves your lights as they were.</li>
+<li><strong>Saved presets.</strong> The dial reads the names and IDs already on your controller. You can keep editing them in <a href="https://kno.wled.ge/features/presets/">WLED</a>.</li>
+</ul>
+<blockquote>
+<p><strong>Development build · v0.5.5</strong><br />
+Power, brightness and manual colour control have been tested on hardware. The dial has also read a list of three presets. Live preset recall and undo, cold starts and recovery after losing Wi-Fi still need testing.</p>
+</blockquote>
+<h2 id="compatible-hardware">💾 Compatible hardware</h2>
+<div class="scroll-table"><table>
+<thead>
+<tr class="header">
+<th>Part</th>
+<th>Tested setup</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Dial</td>
+<td><a href="https://www.elecrow.com/crowpanel-1-28inch-hmi-esp32-rotary-display-240-240-ips-round-touch-knob-screen.html">Elecrow CrowPanel 1.28″ rotary display</a></td>
+</tr>
+<tr class="even">
+<td>Microcontroller</td>
+<td>ESP32-S3 with 16 MB flash and 8 MB PSRAM</td>
+</tr>
+<tr class="odd">
+<td>Screen</td>
+<td>240 × 240 round IPS display with capacitive touch</td>
+</tr>
+<tr class="even">
+<td>Lighting</td>
+<td>One WLED controller reachable over local Wi-Fi</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="quick-start">🚀 Quick start</h2>
+<p>New to WLED? Start with the <a href="https://kno.wled.ge/basics/getting-started/">WLED quick start guide</a> and make sure you can control your lights from the WLED web interface.</p>
+<p><strong>Already running WLED?</strong> Leave the firmware on your light controller in place. Flash WLED Dial to the CrowPanel only. This development version uses a local configuration file and a USB upload.</p>
+<details>
+<summary><strong>Build from a firmware checkout with PlatformIO</strong></summary>
+
+<p>You’ll need the dial firmware source, including <code>platformio.ini</code> and <code>src/</code>, plus <a href="https://platformio.org/">PlatformIO</a>. The project page on its own contains no firmware.</p>
+<ol type="1">
+<li>If <code>include/config.local.h</code> is missing, copy <code>include/config.example.h</code> to that path.</li>
+<li>Edit the local copy. Set <code>wifi_ssid</code>, <code>wifi_password</code> and <code>wled_host</code>. Use the WLED controller’s IPv4 address without a URL prefix.</li>
+<li>Build from the firmware project root and identify the CrowPanel’s serial port.</li>
+</ol>
+<pre class="sh"><code>pio run -e crowpanel
+pio device list</code></pre>
+<ol start="4" type="1">
+<li>Save a recovery copy of any demo you want to keep. Close the serial monitor and replace <code>COM4</code> below with the port you identified. Upload only after the build succeeds.</li>
+</ol>
+<pre class="sh"><code>pio run -e crowpanel -t upload --upload-port COM4
+pio device monitor --port COM4 --baud 115200</code></pre>
+<ol start="5" type="1">
+<li>Check that the dial picks up the device name and brightness. If it shows <strong>Offline preview</strong>, check the local settings and rebuild.</li>
+</ol>
+<p>Keep your local configuration and compiled firmware private. Both can contain Wi-Fi credentials.</p>
+</details>
+
+<h2 id="roadmap">🗺️ Roadmap</h2>
+<div class="scroll-table"><table>
+<thead>
+<tr class="header">
+<th>Milestone</th>
+<th>Planned work</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><strong>v0.6</strong></td>
+<td>Set up Wi-Fi, the controller and display options from a browser.</td>
+</tr>
+<tr class="even">
+<td><strong>v0.7</strong></td>
+<td>Swipe between lights, create groups and control the room from All Lights.</td>
+</tr>
+<tr class="odd">
+<td><strong>v0.8</strong></td>
+<td>Add compatible white and colour temperature controls, effects and a shared preset library.</td>
+</tr>
+<tr class="even">
+<td><strong>v0.9</strong></td>
+<td>Test upgrades, recovery and long-running connections.</td>
+</tr>
+<tr class="odd">
+<td><strong>v1.0</strong></td>
+<td>Publish a stable build and setup guide for the supported board.</td>
+</tr>
+<tr class="even">
+<td><strong>v1.0.1</strong></td>
+<td><strong>Installer / Quick Builder</strong> — Choose your board and build options, then flash WLED Dial over USB from your browser.</td>
+</tr>
+<tr class="odd">
+<td><strong>v1.1</strong></td>
+<td><strong>Compatibility with any rotary display</strong> — Add configurable hardware profiles for different screens, encoders, buttons and touch inputs.</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>How will All Lights presets work?</strong> Imagine you like the Aurora preset on your desk strip. Import it once and the dial will keep a local copy of the lighting settings. Your shelves can then use the same look, even if their preset numbers are different. Importing will leave the original preset and the live lights untouched.</p>
+<h2 id="contributing">🤝 Contributing</h2>
+<p>Testing a build? Useful reports include the dial version, your board revision, the WLED version, what you did and what happened. For reconnect issues, mention whether the dial lost power or just lost Wi-Fi. Remove network details and credentials from logs before sharing.</p>
+<h2 id="thanks">💡 Thanks</h2>
+<p>WLED Dial is an independent community project for <a href="https://github.com/wled/WLED">WLED</a>. Thanks to <a href="https://github.com/Aircoookie">Aircoookie</a>, the WLED contributors and everyone who maintains the <a href="https://kno.wled.ge/">documentation</a>. The pixel LEDs above are a nod to WLED’s README.</p>
+<p><a href="https://github.com/wled/WLED">WLED on GitHub</a> · <a href="https://kno.wled.ge/">WLED knowledge base</a> · <a href="https://wled.discourse.group/">WLED forum</a> · <a href="https://platformio.org/">PlatformIO</a></p>
+</article>
+</main>
+<dialog aria-labelledby="demo-title" aria-describedby="demo-intro" id="demo">
+  <div class="demo-head">
+    <h2 id="demo-title">Try the dial</h2>
+    <button id="close" aria-label="Close demo"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M5 19 19 5"/></svg></button>
+  </div>
+  <p id="demo-intro">This simulation runs in your browser. Your lights stay as they are.</p>
+  <div class="demo-body">
+    <section class="device" aria-label="Virtual dial">
+      <div id="halo">
+        <button id="knob" type="button" aria-label="Desk light power" aria-pressed="true" aria-describedby="gestures keys">
+          <svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" width="320" height="320" viewBox="0 0 320 320" font-family="Arial,Helvetica,sans-serif" text-anchor="middle">
+<defs>
+<linearGradient id="rim" x1="0%" x2="82%" y1="0%" y2="100%"><stop offset="0%" stop-color="#070a0d"/><stop offset="9%" stop-color="#424c56"/><stop offset="17%" stop-color="#88939d"/><stop offset="26%" stop-color="#323842"/><stop offset="43%" stop-color="#12161b"/><stop offset="60%" stop-color="#272e35"/><stop offset="80%" stop-color="#080b0e"/><stop offset="92%" stop-color="#494f59"/><stop offset="100%" stop-color="#080b0c"/></linearGradient>
+<linearGradient id="knurl" x1="0%" x2="82%" y1="0%" y2="100%"><stop offset="0%" stop-color="#9fa8ae"/><stop offset="18%" stop-color="#bcc5d0"/><stop offset="33%" stop-color="#475060"/><stop offset="56%" stop-color="#232830"/><stop offset="71%" stop-color="#3e444b"/><stop offset="90%" stop-color="#7a848c"/><stop offset="100%" stop-color="#262a2f"/></linearGradient>
+<linearGradient id="lip" x1="0%" x2="82%" y1="0%" y2="100%"><stop offset="0%" stop-color="#2a3037"/><stop offset="10%" stop-color="#e0e4e9"/><stop offset="27%" stop-color="#434c55"/><stop offset="49%" stop-color="#151d23"/><stop offset="63%" stop-color="#64686f"/><stop offset="75%" stop-color="#23272c"/><stop offset="92%" stop-color="#7c848b"/><stop offset="100%" stop-color="#192933"/></linearGradient>
+<radialGradient id="screen" cx="30%" cy="16%" r="90%"><stop offset="0%" stop-color="#20252d"/><stop offset="37%" stop-color="#0c1016"/><stop offset="95%" stop-color="#030509"/><stop offset="100%" stop-color="#090b11"/></radialGradient>
+<linearGradient id="glass" x1="0%" x2="82%" y1="0%" y2="100%"><stop offset="0%" stop-color="#ffffff" stop-opacity="0.09"/><stop offset="38%" stop-color="#ffffff" stop-opacity="0.013"/><stop offset="42%" stop-color="#ffffff" stop-opacity="0"/><stop offset="100%" stop-color="#ffffff" stop-opacity="0"/></linearGradient>
+<linearGradient id="light" x1="0%" x2="82%" y1="0%" y2="100%"><stop offset="0%" stop-color="#34b9ff"/><stop offset="58%" stop-color="#33e6f2"/><stop offset="100%" stop-color="#4bf9bb"/></linearGradient>
+<radialGradient id="gem" cx="30%" cy="16%" r="90%"><stop offset="0%" stop-color="#b7fff4"/><stop offset="22%" stop-color="#40fce2"/><stop offset="74%" stop-color="#09e9c4"/><stop offset="100%" stop-color="#00bbac"/></radialGradient>
+</defs>
+<g id="chassis">
+<circle cx="160" cy="161" r="147" fill="#0c0e11" stroke="#3b4047" stroke-width="1"/>
+<circle cx="160" cy="158" r="149" fill="#17191c" stroke="url(#rim)" stroke-width="2"/>
+<circle cx="160" cy="153" r="148" fill="url(#rim)" stroke="#41464e" stroke-width=".8"/>
+<circle cx="160" cy="153" r="144.5" fill="none" stroke="url(#knurl)" stroke-width="6.5" stroke-dasharray="1.15 2.25"/>
+<circle cx="160" cy="153" r="141" fill="#1a1c21" stroke="url(#lip)" stroke-width="2.8"/>
+<circle cx="160" cy="153" r="138" fill="url(#rim)" stroke="#07080b" stroke-width="1.25"/>
+<circle cx="160" cy="153" r="132" fill="#06070a" stroke="url(#lip)" stroke-width="1.8"/>
+<circle cx="160" cy="153" r="129" fill="url(#screen)" stroke="#000" stroke-width="1.3"/>
+<circle cx="160" cy="153" r="125.5" fill="none" stroke="#353e49" stroke-width=".8" opacity=".68"/>
+</g>
+<g id="brightness">
+<path d="M88.65 238.03A111 111 0 1 1 231.35 238.03" fill="none" stroke="#262f38" stroke-width="11" stroke-linecap="round"/>
+<path id="meter" d="M88.65 238.03A111 111 0 1 1 231.35 238.03" fill="none" stroke="url(#light)" stroke-dasharray="390.56 550" stroke-width="11" stroke-linecap="round"/>
+<path stroke="#627384" stroke-width="1.45" d="M98.94 225.77L103.43 220.41M92.82 220.18L94.95 218.05M87.23 214.06L89.52 212.14M82.18 207.49L84.64 205.77M77.73 200.5L83.79 197M73.9 193.15L76.62 191.88M70.73 185.49L73.55 184.47M68.24 177.59L71.13 176.81M66.44 169.5L73.34 168.28M65.36 161.28L68.35 161.02M65 153L68 153M65.36 144.72L68.35 144.98M66.44 136.5L73.34 137.72M68.24 128.41L71.13 129.19M70.73 120.51L73.55 121.53M73.9 112.85L76.62 114.12M77.73 105.5L83.79 109M82.18 98.51L84.64 100.23M87.23 91.94L89.52 93.86M92.82 85.82L94.95 87.95M98.94 80.23L103.43 85.59M105.51 75.18L107.23 77.64M112.5 70.73L114 73.33M119.85 66.9L121.12 69.62M127.51 63.73L129.9 70.31M135.41 61.24L136.19 64.13M143.5 59.44L144.02 62.4M151.72 58.36L151.98 61.35M160 58L160 65M168.28 58.36L168.02 61.35M176.5 59.44L175.98 62.4M184.59 61.24L183.81 64.13M192.49 63.73L190.1 70.31M200.15 66.9L198.88 69.62M207.5 70.73L206 73.33M214.49 75.18L212.77 77.64M221.06 80.23L216.57 85.59M227.18 85.82L225.05 87.95M232.77 91.94L230.48 93.86M237.82 98.51L235.36 100.23M242.27 105.5L236.21 109M246.1 112.85L243.38 114.12M249.27 120.51L246.45 121.53M251.76 128.41L248.87 129.19M253.56 136.5L246.66 137.72M254.64 144.72L251.65 144.98M255 153L252 153M254.64 161.28L251.65 161.02M253.56 169.5L246.66 168.28M251.76 177.59L248.87 176.81M249.27 185.49L246.45 184.47M246.1 193.15L243.38 191.88M242.27 200.5L236.21 197M237.82 207.49L235.36 205.77M232.77 214.06L230.48 212.14M227.18 220.18L225.05 218.05M221.06 225.77L216.57 220.41"/>
+<g transform="translate(160 90)" fill="none" stroke="#65e2fa" stroke-width="3.4" stroke-linecap="round">
+<circle cx="0" cy="0" r="8"/><path d="M0 -14v-4M0 14v4M-14 0h-4M14 0h4M10 10l3 3M-10 -10l-3 -3M-10 10l-3 3M10 -10l3 -3"/></g>
+<text id="percent" x="160" y="177" font-size="61" font-weight="700" fill="#f9fbff" letter-spacing="-2.4">72%</text>
+<text id="b-label" x="160" y="212" font-size="20" font-weight="500" fill="#d8e3ef" letter-spacing="0">Brightness</text>
+</g><g id="colour">
+<g stroke-width="16" fill="none"><path d="M160 43A110 110 0 0 1 166.68 43.2" stroke="hsl(0, 93%, 60%)"/><path d="M165.76 43.15A110 110 0 0 1 172.41 43.7" stroke="hsl(3, 93%, 60%)"/><path d="M171.5 43.6A110 110 0 0 1 178.12 44.5" stroke="hsl(6, 93%, 60%)"/><path d="M177.21 44.35A110 110 0 0 1 183.77 45.6" stroke="hsl(9, 93%, 60%)"/><path d="M182.87 45.4A110 110 0 0 1 189.36 46.99" stroke="hsl(12, 93%, 60%)"/><path d="M188.47 46.75A110 110 0 0 1 194.87 48.67" stroke="hsl(15, 93%, 60%)"/><path d="M193.99 48.38A110 110 0 0 1 200.28 50.64" stroke="hsl(18, 93%, 60%)"/><path d="M199.42 50.31A110 110 0 0 1 205.58 52.89" stroke="hsl(21, 93%, 60%)"/><path d="M204.74 52.51A110 110 0 0 1 210.76 55.41" stroke="hsl(24, 93%, 60%)"/><path d="M209.94 54.99A110 110 0 0 1 215.8 58.2" stroke="hsl(27, 93%, 60%)"/><path d="M215 57.74A110 110 0 0 1 220.68 61.25" stroke="hsl(30, 93%, 60%)"/><path d="M219.91 60.75A110 110 0 0 1 225.4 64.55" stroke="hsl(33, 93%, 60%)"/><path d="M224.66 64.01A110 110 0 0 1 229.94 68.1" stroke="hsl(36, 93%, 60%)"/><path d="M229.23 67.51A110 110 0 0 1 234.29 71.87" stroke="hsl(39, 93%, 60%)"/><path d="M233.6 71.25A110 110 0 0 1 238.43 75.87" stroke="hsl(42, 93%, 60%)"/><path d="M237.78 75.22A110 110 0 0 1 242.36 80.08" stroke="hsl(45, 93%, 60%)"/><path d="M241.75 79.4A110 110 0 0 1 246.06 84.49" stroke="hsl(48, 93%, 60%)"/><path d="M245.49 83.77A110 110 0 0 1 249.53 89.09" stroke="hsl(51, 93%, 60%)"/><path d="M248.99 88.34A110 110 0 0 1 252.75 93.86" stroke="hsl(54, 93%, 60%)"/><path d="M252.25 93.09A110 110 0 0 1 255.72 98.8" stroke="hsl(57, 93%, 60%)"/><path d="M255.26 98A110 110 0 0 1 258.43 103.88" stroke="hsl(60, 93%, 60%)"/><path d="M258.01 103.06A110 110 0 0 1 260.86 109.1" stroke="hsl(63, 93%, 60%)"/><path d="M260.49 108.26A110 110 0 0 1 263.02 114.44" stroke="hsl(66, 93%, 60%)"/><path d="M262.69 113.58A110 110 0 0 1 264.9 119.89" stroke="hsl(69, 93%, 60%)"/><path d="M264.62 119.01A110 110 0 0 1 266.49 125.42" stroke="hsl(72, 93%, 60%)"/><path d="M266.25 124.53A110 110 0 0 1 267.78 131.03" stroke="hsl(75, 93%, 60%)"/><path d="M267.6 130.13A110 110 0 0 1 268.79 136.7" stroke="hsl(78, 93%, 60%)"/><path d="M268.65 135.79A110 110 0 0 1 269.49 142.42" stroke="hsl(81, 93%, 60%)"/><path d="M269.4 141.5A110 110 0 0 1 269.89 148.16" stroke="hsl(84, 93%, 60%)"/><path d="M269.85 147.24A110 110 0 0 1 270 153.92" stroke="hsl(87, 93%, 60%)"/><path d="M270 153A110 110 0 0 1 269.8 159.68" stroke="hsl(90, 93%, 60%)"/><path d="M269.85 158.76A110 110 0 0 1 269.3 165.41" stroke="hsl(93, 93%, 60%)"/><path d="M269.4 164.5A110 110 0 0 1 268.5 171.12" stroke="hsl(96, 93%, 60%)"/><path d="M268.65 170.21A110 110 0 0 1 267.4 176.77" stroke="hsl(99, 93%, 60%)"/><path d="M267.6 175.87A110 110 0 0 1 266.01 182.36" stroke="hsl(102, 93%, 60%)"/><path d="M266.25 181.47A110 110 0 0 1 264.33 187.87" stroke="hsl(105, 93%, 60%)"/><path d="M264.62 186.99A110 110 0 0 1 262.36 193.28" stroke="hsl(108, 93%, 60%)"/><path d="M262.69 192.42A110 110 0 0 1 260.11 198.58" stroke="hsl(111, 93%, 60%)"/><path d="M260.49 197.74A110 110 0 0 1 257.59 203.76" stroke="hsl(114, 93%, 60%)"/><path d="M258.01 202.94A110 110 0 0 1 254.8 208.8" stroke="hsl(117, 93%, 60%)"/><path d="M255.26 208A110 110 0 0 1 251.75 213.68" stroke="hsl(120, 93%, 60%)"/><path d="M252.25 212.91A110 110 0 0 1 248.45 218.4" stroke="hsl(123, 93%, 60%)"/><path d="M248.99 217.66A110 110 0 0 1 244.9 222.94" stroke="hsl(126, 93%, 60%)"/><path d="M245.49 222.23A110 110 0 0 1 241.13 227.29" stroke="hsl(129, 93%, 60%)"/><path d="M241.75 226.6A110 110 0 0 1 237.13 231.43" stroke="hsl(132, 93%, 60%)"/><path d="M237.78 230.78A110 110 0 0 1 232.92 235.36" stroke="hsl(135, 93%, 60%)"/><path d="M233.6 234.75A110 110 0 0 1 228.51 239.06" stroke="hsl(138, 93%, 60%)"/><path d="M229.23 238.49A110 110 0 0 1 223.91 242.53" stroke="hsl(141, 93%, 60%)"/><path d="M224.66 241.99A110 110 0 0 1 219.14 245.75" stroke="hsl(144, 93%, 60%)"/><path d="M219.91 245.25A110 110 0 0 1 214.2 248.72" stroke="hsl(147, 93%, 60%)"/><path d="M215 248.26A110 110 0 0 1 209.12 251.43" stroke="hsl(150, 93%, 60%)"/><path d="M209.94 251.01A110 110 0 0 1 203.9 253.86" stroke="hsl(153, 93%, 60%)"/><path d="M204.74 253.49A110 110 0 0 1 198.56 256.02" stroke="hsl(156, 93%, 60%)"/><path d="M199.42 255.69A110 110 0 0 1 193.11 257.9" stroke="hsl(159, 93%, 60%)"/><path d="M193.99 257.62A110 110 0 0 1 187.58 259.49" stroke="hsl(162, 93%, 60%)"/><path d="M188.47 259.25A110 110 0 0 1 181.97 260.78" stroke="hsl(165, 93%, 60%)"/><path d="M182.87 260.6A110 110 0 0 1 176.3 261.79" stroke="hsl(168, 93%, 60%)"/><path d="M177.21 261.65A110 110 0 0 1 170.58 262.49" stroke="hsl(171, 93%, 60%)"/><path d="M171.5 262.4A110 110 0 0 1 164.84 262.89" stroke="hsl(174, 93%, 60%)"/><path d="M165.76 262.85A110 110 0 0 1 159.08 263" stroke="hsl(177, 93%, 60%)"/><path d="M160 263A110 110 0 0 1 153.32 262.8" stroke="hsl(180, 93%, 60%)"/><path d="M154.24 262.85A110 110 0 0 1 147.59 262.3" stroke="hsl(183, 93%, 60%)"/><path d="M148.5 262.4A110 110 0 0 1 141.88 261.5" stroke="hsl(186, 93%, 60%)"/><path d="M142.79 261.65A110 110 0 0 1 136.23 260.4" stroke="hsl(189, 93%, 60%)"/><path d="M137.13 260.6A110 110 0 0 1 130.64 259.01" stroke="hsl(192, 93%, 60%)"/><path d="M131.53 259.25A110 110 0 0 1 125.13 257.33" stroke="hsl(195, 93%, 60%)"/><path d="M126.01 257.62A110 110 0 0 1 119.72 255.36" stroke="hsl(198, 93%, 60%)"/><path d="M120.58 255.69A110 110 0 0 1 114.42 253.11" stroke="hsl(201, 93%, 60%)"/><path d="M115.26 253.49A110 110 0 0 1 109.24 250.59" stroke="hsl(204, 93%, 60%)"/><path d="M110.06 251.01A110 110 0 0 1 104.2 247.8" stroke="hsl(207, 93%, 60%)"/><path d="M105 248.26A110 110 0 0 1 99.32 244.75" stroke="hsl(210, 93%, 60%)"/><path d="M100.09 245.25A110 110 0 0 1 94.6 241.45" stroke="hsl(213, 93%, 60%)"/><path d="M95.34 241.99A110 110 0 0 1 90.06 237.9" stroke="hsl(216, 93%, 60%)"/><path d="M90.77 238.49A110 110 0 0 1 85.71 234.13" stroke="hsl(219, 93%, 60%)"/><path d="M86.4 234.75A110 110 0 0 1 81.57 230.13" stroke="hsl(222, 93%, 60%)"/><path d="M82.22 230.78A110 110 0 0 1 77.64 225.92" stroke="hsl(225, 93%, 60%)"/><path d="M78.25 226.6A110 110 0 0 1 73.94 221.51" stroke="hsl(228, 93%, 60%)"/><path d="M74.51 222.23A110 110 0 0 1 70.47 216.91" stroke="hsl(231, 93%, 60%)"/><path d="M71.01 217.66A110 110 0 0 1 67.25 212.14" stroke="hsl(234, 93%, 60%)"/><path d="M67.75 212.91A110 110 0 0 1 64.28 207.2" stroke="hsl(237, 93%, 60%)"/><path d="M64.74 208A110 110 0 0 1 61.57 202.12" stroke="hsl(240, 93%, 60%)"/><path d="M61.99 202.94A110 110 0 0 1 59.14 196.9" stroke="hsl(243, 93%, 60%)"/><path d="M59.51 197.74A110 110 0 0 1 56.98 191.56" stroke="hsl(246, 93%, 60%)"/><path d="M57.31 192.42A110 110 0 0 1 55.1 186.11" stroke="hsl(249, 93%, 60%)"/><path d="M55.38 186.99A110 110 0 0 1 53.51 180.58" stroke="hsl(252, 93%, 60%)"/><path d="M53.75 181.47A110 110 0 0 1 52.22 174.97" stroke="hsl(255, 93%, 60%)"/><path d="M52.4 175.87A110 110 0 0 1 51.21 169.3" stroke="hsl(258, 93%, 60%)"/><path d="M51.35 170.21A110 110 0 0 1 50.51 163.58" stroke="hsl(261, 93%, 60%)"/><path d="M50.6 164.5A110 110 0 0 1 50.11 157.84" stroke="hsl(264, 93%, 60%)"/><path d="M50.15 158.76A110 110 0 0 1 50 152.08" stroke="hsl(267, 93%, 60%)"/><path d="M50 153A110 110 0 0 1 50.2 146.32" stroke="hsl(270, 93%, 60%)"/><path d="M50.15 147.24A110 110 0 0 1 50.7 140.59" stroke="hsl(273, 93%, 60%)"/><path d="M50.6 141.5A110 110 0 0 1 51.5 134.88" stroke="hsl(276, 93%, 60%)"/><path d="M51.35 135.79A110 110 0 0 1 52.6 129.23" stroke="hsl(279, 93%, 60%)"/><path d="M52.4 130.13A110 110 0 0 1 53.99 123.64" stroke="hsl(282, 93%, 60%)"/><path d="M53.75 124.53A110 110 0 0 1 55.67 118.13" stroke="hsl(285, 93%, 60%)"/><path d="M55.38 119.01A110 110 0 0 1 57.64 112.72" stroke="hsl(288, 93%, 60%)"/><path d="M57.31 113.58A110 110 0 0 1 59.89 107.42" stroke="hsl(291, 93%, 60%)"/><path d="M59.51 108.26A110 110 0 0 1 62.41 102.24" stroke="hsl(294, 93%, 60%)"/><path d="M61.99 103.06A110 110 0 0 1 65.2 97.2" stroke="hsl(297, 93%, 60%)"/><path d="M64.74 98A110 110 0 0 1 68.25 92.32" stroke="hsl(300, 93%, 60%)"/><path d="M67.75 93.09A110 110 0 0 1 71.55 87.6" stroke="hsl(303, 93%, 60%)"/><path d="M71.01 88.34A110 110 0 0 1 75.1 83.06" stroke="hsl(306, 93%, 60%)"/><path d="M74.51 83.77A110 110 0 0 1 78.87 78.71" stroke="hsl(309, 93%, 60%)"/><path d="M78.25 79.4A110 110 0 0 1 82.87 74.57" stroke="hsl(312, 93%, 60%)"/><path d="M82.22 75.22A110 110 0 0 1 87.08 70.64" stroke="hsl(315, 93%, 60%)"/><path d="M86.4 71.25A110 110 0 0 1 91.49 66.94" stroke="hsl(318, 93%, 60%)"/><path d="M90.77 67.51A110 110 0 0 1 96.09 63.47" stroke="hsl(321, 93%, 60%)"/><path d="M95.34 64.01A110 110 0 0 1 100.86 60.25" stroke="hsl(324, 93%, 60%)"/><path d="M100.09 60.75A110 110 0 0 1 105.8 57.28" stroke="hsl(327, 93%, 60%)"/><path d="M105 57.74A110 110 0 0 1 110.88 54.57" stroke="hsl(330, 93%, 60%)"/><path d="M110.06 54.99A110 110 0 0 1 116.1 52.14" stroke="hsl(333, 93%, 60%)"/><path d="M115.26 52.51A110 110 0 0 1 121.44 49.98" stroke="hsl(336, 93%, 60%)"/><path d="M120.58 50.31A110 110 0 0 1 126.89 48.1" stroke="hsl(339, 93%, 60%)"/><path d="M126.01 48.38A110 110 0 0 1 132.42 46.51" stroke="hsl(342, 93%, 60%)"/><path d="M131.53 46.75A110 110 0 0 1 138.03 45.22" stroke="hsl(345, 93%, 60%)"/><path d="M137.13 45.4A110 110 0 0 1 143.7 44.21" stroke="hsl(348, 93%, 60%)"/><path d="M142.79 44.35A110 110 0 0 1 149.42 43.51" stroke="hsl(351, 93%, 60%)"/><path d="M148.5 43.6A110 110 0 0 1 155.16 43.11" stroke="hsl(354, 93%, 60%)"/><path d="M154.24 43.15A110 110 0 0 1 160.92 43" stroke="hsl(357, 93%, 60%)"/></g>
+<g id="marker" transform="rotate(170 160 153)"><circle cx="160" cy="43" r="11" stroke="white" stroke-width="3.4" fill="#080b0e"/><circle cx="160" cy="43" r="7" fill="#18efd0" id="marker-colour"/></g>
+<circle cx="160" cy="153" r="43" fill="url(#gem)" id="colour-chip" transform="translate(0 -21)" stroke="#9afff2" stroke-width="1.6"/>
+<text id="h-label" x="160" y="213" font-size="20" font-weight="500" fill="#d8e3ef" letter-spacing="0">Colour</text>
+</g><g id="presets">
+<g fill="none" stroke-width="13" stroke-linecap="round">
+<path id="p0" d="M71.35 86.2A111 111 0 0 1 248.65 86.2" stroke="#43edb9"/>
+<path id="p1" d="M262.18 109.63A111 111 0 0 1 173.53 263.17" stroke="#ab7cff"/>
+<path id="p2" d="M146.47 263.17A111 111 0 0 1 57.82 109.63" stroke="#ff8942"/>
+</g>
+<g id="preset-pointer"><path d="M153 60h14l-7 9z" fill="white"/><circle cx="160" cy="42" r="5" fill="white"/></g>
+<path d="M140 109v-9m8 16V93m8 17V99m8 18V91m8 22V95m8 15v-8" stroke-linecap="round" stroke-width="4.2" stroke="#43edb9" id="wave"/>
+<text id="preset-label" x="160" y="170" font-size="39" font-weight="700" fill="#f9fbff" letter-spacing="-1">Aurora</text>
+<text id="p-label" x="160" y="207" font-size="20" font-weight="500" fill="#d8e3ef" letter-spacing="0">Presets</text>
+<text id="count" x="160" y="238" font-size="15" font-weight="500" fill="#92a0b3" letter-spacing="0">1 / 3</text>
+</g><g id="displayOff"><path d="M144 115a34 34 0 1 0 32 0 M160 99v38" stroke="#aab5c9" stroke-width="6" stroke-linecap="round" fill="none"/><text id="off" x="160" y="212" font-size="23" font-weight="600" fill="#c1ccdc" letter-spacing="0">Off</text></g><g id="dots"><circle id="dot0" cx="147" cy="249" r="3.3" fill="#ecf6ff"/><circle id="dot1" cx="160" cy="249" r="3.3" fill="#4c5563"/><circle id="dot2" cx="173" cy="249" r="3.3" fill="#4c5563"/></g>
+<circle cx="160" cy="153" r="128" fill="url(#glass)" />
+</svg>
+        </button>
+      </div>
+      <div id="strip" aria-hidden="true"></div>
+    </section>
+    <section class="panel" aria-label="Dial controls">
+      <div class="power-line">
+        <strong>Desk light</strong>
+        <button id="power" aria-label="Power" aria-pressed="true"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2v9m5-6a9 9 0 1 1-10 0"/></svg><span>On</span></button>
+      </div>
+      <div class="modes" role="group" aria-label="Control mode">
+        <button data-mode="0" aria-pressed="true">Brightness</button>
+        <button data-mode="1" aria-pressed="false">Colour</button>
+        <button data-mode="2" aria-pressed="false">Presets</button>
+      </div>
+      <div class="adjust">
+        <button id="minus" aria-label="Decrease">−</button>
+        <output id="readout" aria-live="polite">72%</output>
+        <button id="plus" aria-label="Increase">+</button>
+      </div>
+      <input type="range" id="level" min="1" max="100" step="1" value="72" aria-label="Brightness">
+      <div class="preset-list" role="group" aria-label="Example presets" hidden>
+        <button data-preset="0" aria-pressed="false">Aurora</button>
+        <button data-preset="1" aria-pressed="false">Violet</button>
+        <button data-preset="2" aria-pressed="false">Ember</button>
+      </div>
+      <div class="feedback">
+        <span id="hint" aria-live="polite">Dim the light and keep its colour.</span>
+        <button type="button" id="undo" hidden>Undo</button>
+      </div>
+      <p id="gestures">Drag around the rim to turn. Swipe up or down on the screen to change modes. Press the dial for power.</p>
+      <p id="keys">With the dial focused, use left and right to turn, up and down for modes, and Space for power.</p>
+    </section>
+  </div>
+  <div class="demo-footer"><button id="reset">Reset demo</button><button id="done">Done</button></div>
+</dialog>
+</body>
+</html>

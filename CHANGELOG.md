@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- v0.8.0-dev: Added White Temp for main segments advertising tunable white, including group averages, undo, reverse direction and wake selection. Connected pages skip empty preset lists and unsupported modes. RGB-only targets ignore placeholder temperature values.
 - v0.7.7: Added room acceptance checks for eight controllers, 15 simulated minutes, timer wraparound, outages, rapid switching, wake and delayed responses.
 - v0.7.6: Added wake page and mode in LED & Hardware. Waking consumes the gesture, clears the undo selection and refreshes the target before editing. Default: All Lights → Brightness.
 - v0.7.5: Show unconfirmed edits for four seconds with group availability. Each member uses its own readback; reachable lights stay usable.

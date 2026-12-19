@@ -1,0 +1,51 @@
+# Optional. Under Settings > Pages, choose GitHub Actions as the source.
+# Run "Publish dial demo" manually from Actions to publish only the site directory.
+name: Publish dial demo
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: wled-dial-pages
+  cancel-in-progress: false
+
+jobs:
+  package:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            site
+          sparse-checkout-cone-mode: false
+      - uses: actions/configure-pages@v5
+      - name: Check the standalone page
+        run: |
+          test -s site/index.html
+          test -s site/images/wled-dial-banner.png
+          test -s site/images/wled-dial-logo.png
+          node --check site/demo.js
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+
+  deploy:
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publish the preview
+        id: deployment
+        uses: actions/deploy-pages@v4
