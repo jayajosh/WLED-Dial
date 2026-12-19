@@ -5,10 +5,11 @@
 
 #include "board.h"
 #include "network.h"
+#include "library.h"
 #include "ui.h"
 
 namespace {
-dial::Dial controller(false);
+dial::Room controller;
 bool displayReady, networkStarted;
 bool setupOnly;
 }
@@ -20,12 +21,13 @@ void setup() {
     ui::colourCheck();
     delay(1500);
     board::startInputs();
-    controller.configure(config::active);
 #ifdef DIAL_OFFLINE
+    controller.configure(config::active, true);
     Serial.println("Offline preview");
 #else
     const bool forced = board::bootHeld();
     setupOnly = forced || config::active.ssid.empty();
+    controller.configure(config::active, setupOnly);
     WiFi.persistent(false);
     WiFi.setHostname(config::hostname);
     WiFi.mode(WIFI_STA);
@@ -33,8 +35,6 @@ void setup() {
     if (setupOnly) {
         if (!web::hotspot(forced)) web::hotspot(true);
     } else {
-        controller = dial::Dial(network::configured());
-        controller.configure(config::active);
         networkStarted = network::begin();
         if (!networkStarted) controller.disconnected();
         Serial.println(networkStarted ? "WLED worker started" : "WLED worker unavailable");
@@ -48,17 +48,26 @@ void loop() {
         return;
     }
     const uint32_t now = millis();
-    board::poll(controller, now);
-    if (networkStarted && network::configured()) {
-        const auto previous = controller.link();
-        network::service(controller, now);
-        if (previous != controller.link())
-            Serial.println(controller.link() == dial::Link::Ready ? "WLED: synced" : "WLED: lost contact");
+#ifdef DIAL_ROOM
+    uint32_t revision;
+    dial::Presets menu;
+    if (library::takeMenu(revision, menu)) {
+        Serial.printf("All Lights: %u local presets loaded\n", unsigned(menu.size()));
+        controller.setLibrary(revision, std::move(menu));
     }
-    ui::update(controller, config::active.name.empty() ? network::deviceName() : config::active.name.c_str());
+#endif
+    board::poll(controller, now);
+    if (networkStarted && controller.configured()) {
+        const bool previous = controller.anyOnline();
+        network::service(controller, now);
+        if (previous != controller.anyOnline())
+            Serial.println(controller.anyOnline() ? "WLED: synced" : "WLED: lost contact");
+    }
+    const auto view = controller.view();
+    ui::update(view);
     bool dark = false;
 #ifndef DIAL_OFFLINE
-    web::service(controller.link() == dial::Link::Ready);
+    web::service(controller.anyOnline());
     const bool setup = web::inSetup() && (setupOnly || !WiFi.isConnected());
     const bool info = board::showAddress(now);
     static uint32_t lastNotice;
@@ -87,7 +96,8 @@ void loop() {
     dark = notice != 0;
 #endif
     const bool sleeping = board::asleep(now, dark);
-    board::showRing(dark || sleeping ? dial::Rgb{} : controller.ring());
+    board::showRing(dark || sleeping ? dial::Rgb{} :
+                    dial::ringColour(view.light, view.mode, view.link, config::active.ring));
     lv_timer_handler();
     static uint32_t lastReport = 0;
     if (now - lastReport >= 60000) {

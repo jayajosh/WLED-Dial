@@ -102,7 +102,7 @@ bool parseState(const char *body, size_t length, dial::Light &state, std::string
     for (auto key : {"id", "start", "stop", "startY", "stopY", "grp", "spc", "of",
                      "on", "bri", "cct", "col", "fx", "pal", "sx", "ix", "sel", "rev",
                      "mi", "rY", "mY", "tp", "frz", "c1", "c2", "c3", "o1", "o2", "o3",
-                     "m12", "si", "n", "set"}) filter["seg"][0][key] = true;
+                     "m12", "si", "bm", "n", "set"}) filter["seg"][0][key] = true;
     if (filter.overflowed() || deserializeJson(doc, input, DeserializationOption::Filter(filter)) ||
         !input.finished() || !doc["on"].is<bool>() || !doc["bri"].is<uint8_t>() ||
         doc["bri"].as<int>() == 0) return false;
@@ -169,12 +169,17 @@ size_t patch(const dial::Request &request, char *out, size_t capacity) {
     int n = 0;
     switch (request.kind) {
         case Kind::Power:
-            n = snprintf(out, capacity, "{\"on\":%s,\"udpn\":{\"nn\":true}}",
-                         light.on ? "true" : "false");
+            n = snprintf(out, capacity, "{\"on\":%s,%s\"udpn\":{\"nn\":true}}",
+                         light.on ? "true" : "false", request.immediate ? "\"tt\":0,\"v\":true," : "");
             break;
         case Kind::Brightness:
             if (!light.brightness) return 0;
-            n = snprintf(out, capacity, "{\"bri\":%d,\"udpn\":{\"nn\":true}}", light.brightness);
+            // WLED remembers bri while off. Include the level even on the
+            // final downward click so coalesced turns keep the same memory.
+            if (request.setPower)
+                n = snprintf(out, capacity, "{\"on\":%s,\"bri\":%d,\"udpn\":{\"nn\":true}}",
+                             light.on ? "true" : "false", light.brightness);
+            else n = snprintf(out, capacity, "{\"bri\":%d,\"udpn\":{\"nn\":true}}", light.brightness);
             break;
         case Kind::Preset:
             if (light.preset < 1 || light.preset > 250) return 0;

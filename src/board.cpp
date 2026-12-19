@@ -20,7 +20,8 @@ constexpr int phaseA = 45, phaseB = 42, buttonPin = 41;
 constexpr int pixelPin = 48, pixelCount = 5;
 constexpr uint8_t touchAddress = 0x15;
 constexpr int size = 240;
-uint32_t lastActivity, infoStarted;
+dial::SleepTimer idle;
+uint32_t infoStarted;
 bool infoVisible = false;
 
 class Panel : public lgfx::LGFX_Device {
@@ -127,7 +128,7 @@ bool startTouch() {
     return Wire1.endTransmission() == 0;
 }
 
-dial::Swipe readTouch(uint32_t now, dial::Dial &dial) {
+dial::Swipe readTouch(uint32_t now, dial::Room &dial) {
     if (!touchBus || now - lastTouch < touchInterval) return dial::Swipe::None;
     lastTouch = now;
     // GEST_ID, finger count and both coordinates in a single bounded transaction.
@@ -147,7 +148,11 @@ dial::Swipe readTouch(uint32_t now, dial::Dial &dial) {
     const int yHigh = Wire1.read() & 0x0f;
     const int y = (yHigh << 8) | Wire1.read();
     if (down && (x >= size || y >= size)) return dial::Swipe::None;
-    if (down) lastActivity = now;
+    if (down && idle.activity(now)) dial.wake();
+    if (idle.asleep() || idle.consumed(now, down)) {
+        gesture = dial::Gesture{};
+        return dial::Swipe::None;
+    }
     const auto direction = gesture.sample(down, x, y, code, now);
     if (gesture.held(now)) {
         infoVisible = true;
@@ -192,7 +197,7 @@ bool begin() {
 }
 
 void startInputs() {
-    lastActivity = millis();
+    idle.activity(millis());
     pinMode(phaseA, INPUT);
     pinMode(phaseB, INPUT);
     pinMode(buttonPin, INPUT_PULLUP);
@@ -214,35 +219,41 @@ bool showAddress(uint32_t now) {
 }
 
 bool asleep(uint32_t now, bool keepAwake) {
-    if (keepAwake) lastActivity = now;
-    const bool sleep = config::active.timeout && now - lastActivity >= config::active.timeout * 1000U;
+    const bool sleep = idle.update(now, config::active.timeout, keepAwake);
     static bool off = false;
-    if (sleep != off) ledcWrite(0, sleep ? 0 : config::active.display * 255 / 100);
+    if (sleep != off) {
+        ledcWrite(0, sleep ? 0 : config::active.display * 255 / 100);
+        Serial.println(sleep ? "Display: asleep" : "Display: awake");
+    }
     off = sleep;
     return off;
 }
 
-void poll(dial::Dial &dial, uint32_t now) {
+void poll(dial::Room &dial, uint32_t now) {
     uint8_t value;
     while (edges && xQueueReceive(edges, &value, 0) == pdTRUE) {
         const int step = encoder.sample(value);
         if (step) {
             infoVisible = false;
-            lastActivity = now;
+            if (idle.activity(now)) dial.wake();
+            if (idle.consumed(now, true)) continue;
             Serial.println(step > 0 ? "CW" : "CCW");
             dial.turn(step, now);
         }
     }
     if (button.sample(digitalRead(buttonPin) == LOW, now)) {
         infoVisible = false;
-        lastActivity = now;
-        Serial.println("Press");
-        dial.press();
+        if (idle.activity(now)) dial.wake();
+        else if (!idle.consumed(now, false)) {
+            Serial.println("Press");
+            dial.press();
+        }
     }
     const auto swipe = readTouch(now, dial);
     if (swipe != dial::Swipe::None) {
         infoVisible = false;
-        Serial.println(swipe == dial::Swipe::Up ? "Swipe up" : "Swipe down");
+        Serial.println(swipe == dial::Swipe::Up ? "Swipe up" : swipe == dial::Swipe::Down ?
+                       "Swipe down" : swipe == dial::Swipe::Left ? "Swipe left" : "Swipe right");
         dial.swipe(swipe);
     }
 }

@@ -12,8 +12,12 @@ constexpr uint32_t track = 0x25354a;
 constexpr uint32_t accent = 0x45ceff;
 constexpr uint32_t muted = 0x9db1c8;
 constexpr uint32_t warning = 0xffba59;
-lv_obj_t *title, *value, *power, *status, *swatch, *marker, *presetName;
-int presetCount, presetIndex, presetId;
+lv_obj_t *title, *value, *power, *status, *swatch, *marker, *presetName, *position;
+int lastPage, lastCount, lastOn, lastOnline;
+bool mixedValue, mixedPower;
+dial::Rgb colours[config::maxDevices];
+int colourCount;
+int presetCount, presetIndex, presetId, presetSkipped, presetTotal;
 bool browsing, applying;
 dial::Light shown;
 dial::Link link;
@@ -54,9 +58,9 @@ void drawRing(lv_event_t *event) {
         arc.end_angle = 50;
         arc.color = lv_color_hex(track);
         lv_draw_arc(layer, &arc);
-        if (shown.brightness) {
+        if (shown.on && shown.brightness) {
             arc.end_angle = (130 + (280 * shown.brightness + 127) / 255) % 360;
-            arc.color = lv_color_hex(shown.on ? accent : 0x536782);
+            arc.color = lv_color_hex(accent);
             lv_draw_arc(layer, &arc);
         }
     } else if (mode == dial::Mode::Presets) {
@@ -118,10 +122,30 @@ void drawRing(lv_event_t *event) {
     }
 }
 
+// The centre swatch shows one sector per colour-capable group member.
+// Use the object's actual position during a horizontal page transition.
+void drawSwatch(lv_event_t *event) {
+    if (colourCount < 2) return;
+    lv_area_t bounds;
+    lv_obj_get_coords(swatch, &bounds);
+    lv_draw_arc_dsc_t arc;
+    lv_draw_arc_dsc_init(&arc);
+    arc.center = {bounds.x1 + 34, bounds.y1 + 34};
+    arc.radius = arc.width = 33;
+    for (int i = 0; i < colourCount; ++i) {
+        arc.start_angle = (270 + 360 * i / colourCount) % 360;
+        arc.end_angle = (270 + 360 * (i + 1) / colourCount) % 360;
+        arc.color = colour(colours[i]);
+        lv_draw_arc(lv_event_get_layer(event), &arc);
+    }
+}
+
 void controls() {
     lv_obj_t *screen = lv_screen_active();
     lv_obj_clean(screen);
     lv_obj_add_event_cb(screen, drawRing, LV_EVENT_DRAW_MAIN, nullptr);
+    position = label(-76, "");
+    lv_obj_set_style_text_color(position, lv_color_hex(accent), 0);
     title = label(-55, "");
     lv_obj_set_style_text_letter_space(title, 2, 0);
     lv_obj_set_style_text_color(title, lv_color_hex(muted), 0);
@@ -133,6 +157,7 @@ void controls() {
     lv_obj_set_width(presetName, 174);
     lv_obj_set_style_text_align(presetName, LV_TEXT_ALIGN_CENTER, 0);
     swatch = disc(68, 1);
+    lv_obj_add_event_cb(swatch, drawSwatch, LV_EVENT_DRAW_MAIN_END, nullptr);
     marker = disc(20, 3);
     lv_obj_set_style_bg_color(marker, lv_color_hex(background), 0);
     power = label(49, "");
@@ -140,6 +165,23 @@ void controls() {
     lv_label_set_long_mode(status, LV_LABEL_LONG_SCROLL_CIRCULAR);
     lv_obj_set_width(status, 140);
     lv_obj_set_style_text_align(status, LV_TEXT_ALIGN_CENTER, 0);
+}
+
+void slide(void *, int32_t offset) {
+    for (auto *obj : {title, value, swatch, presetName, power, status})
+        lv_obj_set_style_translate_x(obj, offset, 0);
+}
+
+void transition(int direction) {
+    lv_anim_delete(position, slide);
+    lv_anim_t anim;
+    lv_anim_init(&anim);
+    lv_anim_set_var(&anim, position);
+    lv_anim_set_exec_cb(&anim, slide);
+    lv_anim_set_values(&anim, direction * 24, 0);
+    lv_anim_set_duration(&anim, 160);
+    lv_anim_set_path_cb(&anim, lv_anim_path_ease_out);
+    lv_anim_start(&anim);
 }
 
 }  // namespace
@@ -178,38 +220,81 @@ void colourCheck() {
     lv_refr_now(nullptr);
 }
 
-void update(const dial::Dial &dial, const char *deviceName) {
-    const auto &next = dial.light();
-    const char *message = dial.link() == dial::Link::Preview ? "OFFLINE PREVIEW" :
-                          dial.link() == dial::Link::Connecting ? "CONNECTING" :
-                          dial.link() == dial::Link::Ready ? (*deviceName ? deviceName : "WLED") :
+void update(const dial::View &v) {
+    const auto &next = v.light;
+    const char *message = v.duplicate ? "DUPLICATE" :
+                          v.link == dial::Link::Preview ? "OFFLINE PREVIEW" :
+                          v.link == dial::Link::Connecting ? "CONNECTING" :
+                          v.link == dial::Link::Ready ? (*v.name ? v.name : "WLED") :
                           next.brightness ? "STALE" : "UNREACHABLE";
+    char detail[128];
+    if (v.unconfirmed) {
+        if (v.total) snprintf(detail, sizeof(detail), "%d unconfirmed - %d/%d online", v.unconfirmed, v.online, v.total);
+        else snprintf(detail, sizeof(detail), "UNCONFIRMED - %s", v.name);
+        message = detail;
+    } else if (v.pages > 1 && v.link != dial::Link::Ready) {
+        snprintf(detail, sizeof(detail), "%s - %s", v.name, message);
+        message = detail;
+    } else if (v.online && v.online < v.total && !v.connecting) {
+        snprintf(detail, sizeof(detail), "%s - %d/%d online", v.name, v.online, v.total);
+        message = detail;
+    }
+    const bool pageChanged = !position || lastPage != v.position || lastCount != v.pages;
+    const bool isMixed = v.mode == dial::Mode::Hue ? v.mixedColour : v.mixedBrightness;
+    const int sectors = v.mode == dial::Mode::Hue && v.mixedColour ? v.colourCount : 0;
+    const bool swatchChanged = colourCount != sectors ||
+        memcmp(colours, v.colours, sectors * sizeof(dial::Rgb)) != 0;
+    const bool groupChanged = mixedPower != v.mixedPower || mixedValue != isMixed ||
+        lastOn != v.onCount || lastOnline != v.online || swatchChanged;
     const bool labelChanged = !status || strcmp(lv_label_get_text(status), message) != 0;
-    const bool presets = dial.mode() == dial::Mode::Presets;
-    const int index = presets ? dial.selected() : -1;
-    const int count = int(dial.presets().size());
-    const auto *entry = presets && count ? &dial.presets()[index < 0 ? 0 : index] : nullptr;
-    const char *name = entry ? entry->name.c_str() : dial.emptyMessage();
+    const bool presets = (v.device || v.local) && v.mode == dial::Mode::Presets;
+    const auto *list = !presets ? nullptr : v.local ? &v.local->entries : &v.device->presets();
+    const int index = !presets ? -1 : v.local ? v.local->selected() : v.device->selected();
+    const int count = list ? int(list->size()) : 0;
+    const auto *entry = count ? &(*list)[index < 0 ? 0 : index] : nullptr;
+    const char *name = entry ? entry->name.c_str() : presets && v.device ? v.device->emptyMessage() : "";
     const int id = entry ? entry->id : -1;
+    const bool selecting = presets && (v.local ? v.local->pending >= 0 : v.device->browsing());
+    const bool sending = presets && (v.local ? !selecting && index >= 0 && v.local->applying : v.device->loading());
+    const int skipped = v.local && index >= 0 && !selecting ? v.local->skipped : 0;
+    const int total = v.local ? v.local->total : 0;
     const bool selectionChanged = presets && (!presetName || index != presetIndex ||
-        id != presetId || count != presetCount || browsing != dial.browsing() ||
-        applying != dial.loading() || strcmp(lv_label_get_text(presetName), name) != 0);
-    if (!labelChanged && !selectionChanged && link == dial.link() && mode == dial.mode() &&
+        id != presetId || count != presetCount || browsing != selecting || applying != sending ||
+        skipped != presetSkipped || total != presetTotal || strcmp(lv_label_get_text(presetName), name) != 0);
+    if (!pageChanged && !groupChanged && !labelChanged && !selectionChanged && link == v.link && mode == v.mode &&
         shown.on == next.on && shown.brightness == next.brightness &&
         shown.segment == next.segment && shown.rgb.r == next.rgb.r &&
         shown.rgb.g == next.rgb.g && shown.rgb.b == next.rgb.b) return;
-    const bool redrawRing = !title || selectionChanged || dial.mode() != mode ||
+    const bool redrawRing = !title || selectionChanged || v.mode != mode ||
                             (mode == dial::Mode::Brightness &&
                              (shown.on != next.on || shown.brightness != next.brightness));
     if (!title) controls();
-    link = dial.link();
-    mode = dial.mode();
+    if (pageChanged) {
+        lastPage = v.position;
+        lastCount = v.pages;
+        lv_obj_update_flag(position, LV_OBJ_FLAG_HIDDEN, v.pages < 2);
+        if (v.pages > 1) lv_label_set_text_fmt(position, "%d / %d", v.position, v.pages);
+        if (v.direction) transition(v.direction);
+    }
+    link = v.link;
+    mode = v.mode;
+    mixedValue = isMixed;
+    mixedPower = v.mixedPower;
+    lastOn = v.onCount;
+    lastOnline = v.online;
+    if (swatchChanged) {
+        colourCount = sectors;
+        memcpy(colours, v.colours, sectors * sizeof(dial::Rgb));
+        lv_obj_invalidate(swatch);
+    }
     shown = next;
     presetCount = count;
     presetIndex = index;
     presetId = id;
-    browsing = dial.browsing();
-    applying = dial.loading();
+    browsing = selecting;
+    applying = sending;
+    presetSkipped = skipped;
+    presetTotal = total;
     const bool hue = mode == dial::Mode::Hue;
     const bool available = hue && shown.segment >= 0;
     lv_obj_update_flag(presetName, LV_OBJ_FLAG_HIDDEN, !presets);
@@ -221,12 +306,17 @@ void update(const dial::Dial &dial, const char *deviceName) {
         else lv_label_set_text(title, "PRESETS");
         if (strcmp(lv_label_get_text(presetName), name)) lv_label_set_text(presetName, name);
         if (applying) lv_label_set_text(power, "APPLYING");
+        else if (skipped) lv_label_set_text_fmt(power, "%d/%d APPLIED", total - skipped, total);
         else if (index >= 0) lv_label_set_text_fmt(power, "%d / %d", index + 1, count);
         else lv_label_set_text(power, entry ? "TURN TO SELECT" : "");
     } else {
-        lv_label_set_text(title, hue ? (available ? "HUE" : "NO COLOUR") : "BRIGHTNESS");
-        lv_label_set_text(power, !shown.brightness ? "" : shown.on ? "ON" : "OFF");
+        const char *heading = hue ? (available ? "HUE" : "NO COLOUR") : "BRIGHTNESS";
+        if (mixedValue) heading = hue ? "MIXED COLOUR" : "MIXED LEVELS";
+        lv_label_set_text(title, heading);
+        if (mixedPower) lv_label_set_text_fmt(power, "%d/%d ON", v.onCount, v.online);
+        else lv_label_set_text(power, !shown.brightness ? "" : shown.on ? "ON" : "OFF");
     }
+    lv_obj_set_style_text_color(title, lv_color_hex(mixedValue ? warning : muted), 0);
     if (available) {
         const int angle = dial::hueOf(shown.rgb);
         lv_obj_set_style_bg_color(swatch, colour(shown.rgb), 0);
@@ -234,15 +324,13 @@ void update(const dial::Dial &dial, const char *deviceName) {
                      -lv_trigo_cos(angle) * 104 / LV_TRIGO_SIN_MAX);
     } else if (!presets) {
         char text[8] = "--";
-        if (!hue && shown.brightness) {
-            const int percent = (shown.brightness * 100 + 127) / 255;
-            snprintf(text, sizeof(text), "%d%%", percent ? percent : 1);
-        }
+        if (!hue && shown.brightness)
+            snprintf(text, sizeof(text), "%d%%", shown.on ? dial::brightnessPercent(shown.brightness) : 0);
         lv_label_set_text(value, text);
     }
-    lv_obj_set_style_text_color(power, lv_color_hex(browsing ? warning : shown.on ? accent : muted), 0);
+    lv_obj_set_style_text_color(power, lv_color_hex(browsing || mixedPower || skipped ? warning : shown.on ? accent : muted), 0);
     if (labelChanged) lv_label_set_text(status, message);
-    lv_obj_set_style_text_color(status, lv_color_hex(link == dial::Link::Ready ? muted : warning), 0);
+    lv_obj_set_style_text_color(status, lv_color_hex(link == dial::Link::Ready && !v.unconfirmed ? muted : warning), 0);
     if (redrawRing) lv_obj_invalidate(lv_screen_active());
 }
 

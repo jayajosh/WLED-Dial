@@ -1,6 +1,6 @@
 #pragma once
 
-#include "dial.h"
+#include "room.h"
 
 namespace board {
 bool begin();
@@ -9,5 +9,5 @@ void startInputs();
 bool bootHeld();
 bool showAddress(uint32_t now);
 bool asleep(uint32_t now, bool keepAwake);
-void poll(dial::Dial &dial, uint32_t now);
+void poll(dial::Room &dial, uint32_t now);
 }

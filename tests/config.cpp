@@ -1,10 +1,12 @@
 #include "dial.h"
+#include <ArduinoJson.h>
 #include <cassert>
 #include <cstdio>
 
 static void wifiSettings() {
     using namespace config;
     Settings s, parsed;
+    assert(s.timeout == 30);
     s.ssid = "Primary";
     s.password = "test-primary";
     s.bssid = "02:01:02:a3:B4:05";
@@ -18,6 +20,7 @@ static void wifiSettings() {
     s.extra[0].ssid = "Other";
     s.extra[0].password = "test-secondary";
     assert(decode(encode(s, true), Settings{}, parsed));
+    assert(parsed.timeout == 30);
     assert(!parsed.dhcp() && parsed.extra[0].dhcp() && parsed.apMode == Always && parsed.apHidden);
     assert(parsed.apChannel == 6 && parsed.apPassword == s.apPassword);
     uint8_t bytes[6];
@@ -36,7 +39,7 @@ static void wifiSettings() {
     bad.mask = "255.0.255.0";
     assert(!decode(encode(bad), s, parsed));
     bad = s;
-    bad.host = s.ip;
+    bad.pages.emplace_back(1, s.ip);
     assert(!decode(encode(bad), s, parsed));
     bad = s;
     bad.apChannel = 14;
@@ -47,37 +50,143 @@ static void wifiSettings() {
     assert(decode(R"({"version":1,"ssid":"","password":"","host":"","name":"","reverse":false,
         "display":50,"ring":50,"timeout":0,"brightnessStep":12,"hueStep":5,"presetDelay":450})",
         Settings{}, parsed));
-    assert(parsed.dhcp() && parsed.apPassword.empty() && parsed.apMode == AtBoot);
+    assert(parsed.dhcp() && parsed.apPassword.empty() && parsed.apMode == AtBoot && parsed.brightnessStep == 5);
+}
+
+static void brightnessSettings() {
+    using namespace config;
+    Settings s, restored;
+    assert(s.brightnessStep == 5 && s.wakeGroup);
+    s.ssid = "Primary";
+    s.password = "test-primary";
+    s.pages = {{0}, {1, "one.local"}, {2, "two.local"}, {9, "", "Both"}};
+    s.pages[3].members = 3;
+    JsonDocument doc;
+    assert(!deserializeJson(doc, encode(s, true)));
+    assert(doc["version"] == 3 && doc["relative"].isUnbound());
+    auto load = [&] {
+        std::string json;
+        serializeJson(doc, json);
+        return decode(json, Settings{}, restored);
+    };
+    assert(doc["wakeGroup"] == true);
+    doc["wakeGroup"] = false;
+    assert(load() && !restored.wakeGroup);
+    assert(decode(encode(restored), s, restored) && !restored.wakeGroup);
+    doc["wakeGroup"] = "false";
+    assert(!load());
+    doc["wakeGroup"] = nullptr;
+    assert(!load());
+    doc.remove("wakeGroup");
+    assert(load() && restored.wakeGroup);
+    for (int step = 1; step <= 10; ++step) {
+        doc["brightnessStep"] = step;
+        assert(load() && restored.brightnessStep == step);
+    }
+    for (int step : {-1, 0, 11, 64}) {
+        doc["brightnessStep"] = step;
+        assert(!load());
+    }
+    doc["brightnessStep"] = 2.5;
+    assert(!load());
+    doc["brightnessStep"] = "5";
+    assert(!load());
+    doc["version"] = 2;
+    doc["brightnessStep"] = 12;
+    assert(load() && restored.brightnessStep == 5); // no previous mode
+    for (bool relative : {true, false}) {
+        doc["relative"] = relative;
+        for (int step = 1; step <= 64; ++step) {
+            doc["brightnessStep"] = step;
+            assert(load());
+            const int pct = int(step * 100.0 / 255 + 0.5);
+            s.brightnessStep = pct < 1 ? 1 : pct > 10 ? 10 : pct;
+            assert(encode(restored, true) == encode(s, true));
+            assert(decode(encode(restored), s, restored) && restored.brightnessStep == s.brightnessStep);
+        }
+    }
+    doc["brightnessStep"] = 65;
+    assert(!load());
+    doc["brightnessStep"] = 12;
+    doc["relative"] = 1;
+    assert(!load());
+    doc["relative"] = nullptr;
+    assert(!load());
+}
+
+static void pages() {
+    using namespace config;
+    Settings s, restored;
+    const auto legacy = R"({"version":1,"ssid":"Test","password":"synthetic","host":"192.0.2.11","name":"Desk",
+        "display":40,"ring":65,"reverse":true,"brightnessStep":13,"hueStep":5,"presetDelay":900,"timeout":0)";
+    assert(decode(std::string(legacy) + "}", s, restored) && restored.pages.size() == 2);
+    assert(decode(std::string(legacy) + R"(,"links":[{"host":"192.0.2.12","name":""},
+        {"host":"192.0.2.13","name":"Shelf"}]})", s, restored));
+    assert(restored.pages.size() == 4 && restored.pages[0].id == 0 && restored.pages[1].name == "Desk");
+    assert(restored.timeout == 0 && restored.password == "synthetic" && restored.ring == 65 &&
+           restored.reverse && restored.brightnessStep == 5);
+    for (int i = 1; i < 4; ++i)
+        assert(restored.pages[i].id == i && restored.pages[i].enabled && restored.pages[i].all);
+    s.pages = {{9, "", "Pair"}, {8, "Desk.LAN."}, {0}, {2, "lamp-1.local"}, {1, "192.0.2.13"}};
+    s.pages[0].members = 130;
+    s.pages[1].enabled = false;
+    s.pages[3].all = false;
+    assert(decode(encode(s), s, restored));
+    assert(restored.pages[1].host == "desk.lan" && !restored.pages[1].enabled);
+    assert(!restored.pages[3].all && restored.pages[0].members == 130);
+    for (auto host : {"Lamp-1.local.", "0x7f000001", "localhost", "-test", "test-.lan",
+                      "test:80", "test..lan", "test.local/path", "not a host", "127.0.0.1", "123"}) {
+        auto bad = s;
+        bad.pages[1].host = host;
+        assert(!decode(encode(bad), s, restored));
+    }
+    for (unsigned mask : {0, 8, 256}) {
+        s.pages[0].members = mask;
+        assert(!decode(encode(s), s, restored));
+    }
+    s.pages[0].members = 130;
+    s.pages.push_back({2, "lamp2.local"});
+    assert(!decode(encode(s), s, restored));
+    s.pages.pop_back();
+    s.pages.erase(s.pages.begin() + 2);
+    assert(!decode(encode(s), s, restored));
 }
 
 int main() {
     wifiSettings();
+    brightnessSettings();
+    pages();
     using namespace config;
     Settings s, restored;
     s.ssid = "Synthetic network";
     s.password = "dummy-password";
-    s.host = "192.0.2.11";
-    s.name = "Desk";
+    s.pages.emplace_back(1, "192.0.2.11", "Desk");
     s.display = 70;
     s.ring = 0;
     s.reverse = true;
     s.timeout = 45;
+    s.wakePage = 2;
+    s.wakeMode = 1;
     s.brightnessStep = 3;
     s.hueStep = 20;
     s.presetDelay = 900;
-    const auto legacy = encode(s);
-    auto old = legacy;
-    old.erase(old.find(",\"links\":[]"), sizeof(",\"links\":[]") - 1);
-    assert(decode(old, s, restored) && restored.links.empty());
-    s.links = {{"192.0.2.12","Shelf"},{"192.0.2.13",""}};
+    s.pages.emplace_back(2, "192.0.2.12", "Shelf");
+    s.pages.emplace_back(3, "192.0.2.13");
     const auto backup = encode(s);
     assert(backup.find("password") == std::string::npos);
     assert(decode(encode(s, true), Settings{}, restored));
     assert(encode(restored) == backup && restored.password == s.password);
-    assert(restored.links.size() == 2 && restored.links[0].name == "Shelf");
+    assert(restored.wakePage == 2 && restored.wakeMode == 1);
+    Settings badWake = s;
+    badWake.wakePage = 4;
+    assert(!decode(encode(badWake), s, restored));
+    badWake.wakePage = 0;
+    badWake.wakeMode = 3;
+    assert(!decode(encode(badWake), s, restored));
+    assert(restored.pages.size() == 4 && restored.pages[2].name == "Shelf");
     for (const auto &host : {"192.0.2.11", "192.0.2.12", "bad/address"}) {
         Settings bad = s;
-        bad.links[1].host = host;
+        bad.pages[3].host = host;
         assert(!decode(encode(bad), s, restored));
     }
     assert(!decode(backup, Settings{}, restored)); // different network
@@ -109,7 +218,7 @@ int main() {
     assert(d.next(0).kind == dial::Kind::Read);
     d.finish(1, true, sample);
     d.turn(1, 5);
-    assert(d.light().brightness == 97 && d.ring().g == 0);
+    assert(d.light().brightness == 92 && d.ring().g == 0); // 39% minus 3 points
     d.swipe(dial::Swipe::Up);
     d.turn(1, 10);
     assert(dial::hueOf(d.light().rgb) == 100);

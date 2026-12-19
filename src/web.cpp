@@ -1,6 +1,8 @@
 #include "web.h"
 #include "config.h"
 #include "page.h"
+#include "library.h"
+#include "network.h"
 
 #include <Arduino.h>
 #include <WiFi.h>
@@ -19,6 +21,10 @@ std::atomic<bool> setup{false}, ready{false};
 bool recovery = false;
 char code[9];
 constexpr char target[] = "WLED-DIAL:CROWPANEL-128:S3:16M:OTA1";
+extern const char scriptStart[] asm("_binary_src_preset_import_js_start");
+extern const char scriptEnd[] asm("_binary_src_preset_import_js_end");
+extern const char controllersStart[] asm("_binary_src_controllers_js_start");
+extern const char controllersEnd[] asm("_binary_src_controllers_js_end");
 
 esp_err_t send(httpd_req_t *r, const char *status, const char *type, const char *data) {
     httpd_resp_set_status(r, status);
@@ -103,6 +109,22 @@ bool receive(httpd_req_t *r, char *out, size_t size) {
     return true;
 }
 
+// HTTPD serialises these requests. No library endpoint contacts a controller.
+esp_err_t presets(httpd_req_t *r) {
+    std::string stored;
+    if (!library::load(stored)) return error(r, "Local preset storage unavailable.");
+    if (r->method == HTTP_POST) {
+        if (!r->content_len || r->content_len > library::maxBytes ||
+            !header(r, "Content-Type", "application/json"))
+            return error(r, "Invalid import or batch too large.");
+        std::string request(r->content_len, '\0');
+        if (!receive(r, &request[0], request.size())) return error(r, "Incomplete preset request.");
+        if (const char *issue = library::change(stored, request)) return error(r, issue);
+        if (!library::save(stored)) return error(r, "Could not save the local preset library.");
+    }
+    return send(r, "200 OK", "application/json", stored.c_str());
+}
+
 // Only an application image for this board goes into the inactive OTA slot.
 // The marker checks compatibility; the physical code authorises installation.
 bool install(httpd_req_t *r) {
@@ -139,12 +161,39 @@ esp_err_t route(httpd_req_t *r) {
     if (!localHost(r)) return portalRedirect(r);
     if (r->method == HTTP_GET) {
         if (r->uri[1] == '\0' || r->uri[1] == '?') return send(r, "200 OK", "text/html; charset=utf-8", page);
+        const bool controllers = !strcmp(r->uri, "/controllers.js");
+        if (controllers || !strcmp(r->uri, "/preset-import.js")) {
+            httpd_resp_set_type(r, "text/javascript; charset=utf-8");
+            httpd_resp_set_hdr(r, "Cache-Control", "no-store");
+            if (controllers) return httpd_resp_send(r, controllersStart, controllersEnd - controllersStart);
+            return httpd_resp_send(r, scriptStart, scriptEnd - scriptStart);
+        }
+        if (!strcmp(r->uri, "/library")) return presets(r);
+        if (!strcmp(r->uri, "/controllers")) {
+            JsonDocument doc;
+            JsonArray list = doc.to<JsonArray>();
+            for (const auto &p : config::active.pages) {
+                if (!p.device()) continue;
+                const auto s = network::status(p.id);
+                JsonObject item = list.add<JsonObject>();
+                item["host"] = p.host;
+                item["name"] = std::string(s.name.text);
+                item["state"] = !p.enabled ? "Disabled" : s.duplicate ? "Duplicate" :
+                                s.link == dial::Link::Ready ? "Online" :
+                                s.link == dial::Link::Stale ? "Offline" : "Connecting";
+                if (s.address) item["ip"] = IPAddress(s.address).toString();
+            }
+            String body;
+            serializeJson(doc, body);
+            return send(r, "200 OK", "application/json", body.c_str());
+        }
         if (!strcmp(r->uri, "/device")) {
             JsonDocument info;
             info["url"] = String("http://") + config::hostname + ".local/";
             info["ip"] = WiFi.isConnected() ? WiFi.localIP().toString() : String("");
             info["apIP"] = inSetup() ? WiFi.softAPIP().toString() : String("");
             info["apProtected"] = !config::active.apPassword.empty();
+            info["multiple"] = config::multiple;
             String body;
             serializeJson(info, body);
             return send(r, "200 OK", "application/json", body.c_str());
@@ -160,14 +209,29 @@ esp_err_t route(httpd_req_t *r) {
     }
     // Browsers cannot submit this header cross-origin without a CORS preflight.
     if (!header(r, "X-Dial", "settings")) return error(r, "Use the dial settings page.");
+    if (!strcmp(r->uri, "/library")) return presets(r);
     if (!strcmp(r->uri, "/scan")) return networks(r);
+    if (!strcmp(r->uri, "/test")) {
+        if (!r->content_len || r->content_len > 96) return error(r, "Enter an IPv4 address or hostname.");
+        std::string host(r->content_len, '\0');
+        if (!receive(r, &host[0], host.size()) || !config::normalizeHost(host))
+            return error(r, "Invalid controller address.");
+        network::Status result;
+        if (!network::probe(host, result)) return error(r, "Cannot read WLED. Check the address and dial Wi-Fi.");
+        JsonDocument doc;
+        doc["name"] = result.name.text;
+        doc["ip"] = IPAddress(result.address).toString();
+        String body;
+        serializeJson(doc, body);
+        return send(r, "200 OK", "application/json", body.c_str());
+    }
     if (!strcmp(r->uri, "/settings")) {
         if (!r->content_len || r->content_len > config::maxJson || !header(r, "Content-Type", "application/json"))
             return error(r, "Invalid settings file.");
         std::string body(r->content_len, '\0');
         config::Settings next;
         if (!receive(r, &body[0], body.size()) || !config::decode(body, config::active, next))
-            return error(r, "Check Wi-Fi credentials, BSSID, dial IP, gateway, subnet and controller addresses.");
+            return error(r, "Check Wi-Fi, BSSID, dial IP, gateway, subnet, controller addresses and groups.");
         if (next.ssid.empty() && (next.apSsid.empty() || next.apMode == config::Never))
             return error(r, "Enable an access point or configure a Wi-Fi network.");
         if (!config::save(next)) return error(r, "Storage failed. Settings not applied.");
@@ -177,7 +241,7 @@ esp_err_t route(httpd_req_t *r) {
             return error(r, "Check the maintenance code on the dial.");
         }
         if (!strcmp(r->uri, "/reset")) {
-            if (!config::save(config::defaults())) return error(r, "Reset failed.");
+            if (!library::clear() || !config::save(config::defaults())) return error(r, "Reset failed.");
         } else if (strcmp(r->uri, "/update") || !install(r))
             return error(r, "Invalid or incomplete CrowPanel firmware. Current image retained.");
     }
@@ -202,7 +266,8 @@ void begin() {
     }
     const struct { const char *uri; httpd_method_t method; } routes[] = {
         {"/*", HTTP_GET},
-        {"/settings", HTTP_POST}, {"/reset", HTTP_POST}, {"/update", HTTP_POST}, {"/scan", HTTP_POST}
+        {"/settings", HTTP_POST}, {"/reset", HTTP_POST}, {"/update", HTTP_POST}, {"/scan", HTTP_POST},
+        {"/library", HTTP_POST}, {"/test", HTTP_POST}
     };
     for (const auto &item : routes) {
         httpd_uri_t endpoint{};
@@ -214,6 +279,9 @@ void begin() {
             return;
         }
     }
+    // The HTTP task owns LittleFS, including the first load at boot.
+    if (config::multiple && httpd_queue_work(server, [](void *) { library::initialise(); }, nullptr) != ESP_OK)
+        Serial.println("All Lights: could not load preset menu");
     Serial.println("Settings: server ready");
 }
 

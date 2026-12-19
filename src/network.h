@@ -1,10 +1,17 @@
 #pragma once
 
-#include "dial.h"
+#include "room.h"
+#include "wled.h"
 
 namespace network {
-bool configured();
+struct Status {
+    wled::DeviceName name;
+    uint32_t address = 0;
+    dial::Link link = dial::Link::Connecting;
+    bool duplicate = false;
+};
 bool begin();
-const char *deviceName();
-void service(dial::Dial &dial, uint32_t now);
+void service(dial::Room &room, uint32_t now);
+Status status(int id);
+bool probe(const std::string &host, Status &result);
 }

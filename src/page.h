@@ -14,7 +14,27 @@ nav button,nav a{display:grid;place-items:center;width:calc(100% - 40px);margin:
  height:max(54px,9vh);border-radius:9vh;padding:0;font-size:clamp(1rem,6vw,2rem)}
 [hidden]{display:none!important}header{position:sticky;top:0;background:#222;border-bottom:2px groove #666;z-index:1;padding-bottom:6px}
 #choices a{height:auto;min-height:72px;padding:10px 20px;font-size:21px;overflow-wrap:anywhere}
-#choices small{display:block}#links fieldset{border:0;border-top:1px solid #555;margin:10px 0;padding:10px 0;min-width:0}
+#choices small{display:block}
+#controllers{padding:0 10px;overflow-wrap:anywhere}
+#controllers h1{margin-bottom:4px}
+#controllers button{font-size:16px;margin:5px 2px;padding:8px 12px}
+#controllers .primary{background:#1965b3;border-color:#1965b3}
+#controllers .remove{color:#ffb599}
+#pages article{text-align:left;line-height:1.5;margin:10px auto;padding:12px 14px;scroll-margin-top:75px}
+#pages .head,#pages .row{display:flex;align-items:center;justify-content:space-between;gap:6px}
+#pages .head strong{display:block;line-height:1.3}
+#pages .head small{display:block;color:#a7cfff;font-size:13px}
+#pages .move{flex-shrink:0}
+#pages .move button{min-width:40px;font-size:20px;margin:0 0 0 4px;padding:5px 9px}
+#pages input:not([type=checkbox]){display:block;width:100%;margin:4px 0 0;padding:4px}
+#pages input[type=checkbox]{accent-color:#28f}
+#pages .checks{display:flex;flex-wrap:wrap;gap:0 20px}
+#pages .checks label{font-size:15px;cursor:pointer;padding:4px 0}
+#pages .row{margin-top:8px}
+#pages .note{display:block;margin:6px 0 0}
+#pages [data-state=Online]{color:#6e9}
+#pages [data-state=Offline],#pages [data-state=Duplicate]{color:#ffc578}
+#pages [data-state=Disabled]{color:#aaa}
 #help{position:absolute;left:0}h1{font-size:24px;margin:18px 0}h2{margin:10px 0;font-size:19px}
 article{padding:8px 12px 18px;margin:12px auto;background:#222;border-radius:20px}
 p,small{margin:0;font-size:14px;line-height:1.6;color:#ddd}label{display:block;margin-top:12px}
@@ -34,6 +54,29 @@ output{font-variant-numeric:tabular-nums;font-weight:bold}#status{color:#fa0}#st
 #wifi [name=apChannel]{width:4em}#wifi select{max-width:95%}
 #wifi .plus{font-size:24px;padding:4px 12px;margin:2px}
 #localURL{color:#68adff;overflow-wrap:anywhere}
+#allLights{padding:0 10px;overflow-wrap:anywhere}
+#allLights h1{margin-bottom:2px}#allLights h2{margin:16px auto 8px}
+#allLights article{margin:10px auto;padding:14px 16px}
+#allLights button{font-size:16px;margin:6px 3px;padding:8px 13px}
+#allLights .primary{background:#1965b3;border-color:#1965b3}
+#allLights .primary:hover{background:#287ccc}
+#allLights button:disabled{cursor:default}#allLights .remove{color:#ffb599}
+#allLights .look,#allLights .pick{text-align:left;line-height:1.5}
+#allLights .pick{display:flex;align-items:center;padding:12px 2px;border-bottom:1px solid #484848;margin:0;gap:5px}
+#allLights .pick input{flex-shrink:0;accent-color:#28f}
+#allLights small{display:block;font-size:13px}#allLights .issue{color:#ffc578}
+#allLights .palette{display:flex;gap:4px;align-items:center}
+#allLights .palette i{width:19px;height:19px;border-radius:50%;border:1px solid #777}
+#allLights .caption{display:flex;align-items:center;justify-content:space-between;gap:10px}
+#allLights .actions{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+#allLights .actions button{margin:4px 0}#allLights .actions button:first-child{margin-right:auto}
+#allLights .edit{border-top:1px solid #555;margin-top:10px;padding-top:8px}
+#allLights .edit label{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:4px 0;font-size:14px}
+#allLights .edit input{max-width:55%}#allLights input[type=color]{padding:0;width:80px;height:40px}
+#allLights details{padding:8px 0}#allLights summary{cursor:pointer;color:#9bcaff}
+#allLights #source{max-width:96%;margin:6px auto}
+#allLights #available{max-height:45vh;overflow-y:auto;margin-bottom:8px}
+#allLights #libraryResult{white-space:pre-line;color:#baddff;margin:8px auto;scroll-margin-top:80px}
 @media(max-width:400px){header button{font-size:16px;padding:8px;margin-inline:3px}#help{min-width:38px}article{margin-inline:6px}}
 </style>
 <main>
@@ -41,10 +84,11 @@ output{font-variant-numeric:tabular-nums;font-weight:bold}#status{color:#fa0}#st
 <a id="controller" hidden>Go to WLED</a>
 <button data-page="wifi">WiFi &amp; Network</button>
 <button data-page="controllers">WLED Controllers</button>
+<button data-page="allLights">All Lights Presets</button>
 <button data-page="leds">LED &amp; Hardware</button>
 <button data-page="controls">Rotary Controls</button>
 <button data-page="sec">Security &amp; Updates</button>
-<p id="version">WLED Dial 0.6.6</p><p id="status">Connecting</p>
+<p id="version">WLED Dial 0.7.7</p><p id="status">Connecting</p>
 </nav>
 <header hidden id="top"><button id="help" aria-label="Help">?</button>
 <button id="back">Back</button><button form="settings" id="save" disabled>Save &amp; Connect</button></header>
@@ -77,30 +121,57 @@ output{font-variant-numeric:tabular-nums;font-weight:bold}#status{color:#fa0}#st
 <option value="4">Temporary (no connection after boot)</option></select></label>
 <div>AP IP: <span id="apIP">Not active</span></div></article></section>
 <section hidden id="controllers"><h1>WLED Controllers</h1>
-<article><h2>Main controller</h2>
-<label>Controller IPv4 address <input name="host" inputmode="decimal" maxlength="15" placeholder="Optional during setup"></label>
-<label>Custom device name <input name="name" maxlength="48" placeholder="Use WLED name"></label>
-<small>Overrides the label on this dial only.</small></article>
-<article><h2>Other WLED controllers</h2>
-<p>Add shortcuts for Go to WLED. The knob controls the main controller above.</p>
-<div id="links"></div><button type="button" id="addLink">+ Add controller</button></article></section>
+<p id="orderHelp">Use ↑ and ↓ to set the swipe order. The dial starts on the first available page. Swipe left or right when two or more controllers are enabled.</p>
+<div id="pages"></div>
+<button type="button" id="addDevice" class="primary">+ Add controller</button>
+<button type="button" id="addGroup">+ Add group</button>
+<p>Test reads WLED over the dial’s Wi-Fi. Leave a name blank to follow the controller’s name. Edits take effect after Save &amp; Restart.</p></section>
 <section hidden id="leds"><h1>LED &amp; Hardware Settings</h1><p>Dial display and five RGB LEDs</p>
 <article><h2>Brightness</h2>
 <label>Screen <output></output><input type="range" name="display" min="5" max="100" data-unit="%"></label>
 <label>RGB ring <output></output><input type="range" name="ring" min="0" max="100" data-unit="%"></label>
 <small>The ring follows WLED brightness up to this limit.</small></article>
 <article><h2>Sleep</h2><label>Idle timeout (seconds)<input type="number" name="timeout" min="0" max="3600" required></label>
-<small>0 keeps the dial awake. Tap the screen to wake the display and ring.</small></article></section>
+<small>0 keeps the dial awake. The first touch, press or turn wakes the dial without changing lights.</small>
+<label>Wake page <select id="wakePage"></select></label>
+<label>Wake mode <select id="wakeMode"><option value="0">Brightness</option><option value="1">Hue</option><option value="2">Presets</option></select></label>
+<small>Unavailable pages fall back to All Lights or the first available page. Unsupported modes fall back to Brightness.</small></article></section>
 <section hidden id="controls"><h1>Rotary Controls</h1><p>Fine-tune each click of the knob.</p>
 <article><h2>Rotation</h2>
-<label>Brightness step <output></output><input type="range" name="brightnessStep" min="1" max="64" data-unit=" / 255"></label>
+<label for="brightnessStep">Brightness step <output for="brightnessStep"></output><input type="range" id="brightnessStep" name="brightnessStep" min="1" max="10" step="1" data-unit="%" aria-describedby="stepHelp"></label>
+<small id="stepHelp"></small>
+<p>Turning down to 0% switches the light off. Start a new turn in either direction to resume its previous brightness.</p>
 <label>Hue step <output></output><input type="range" name="hueStep" min="1" max="45" data-unit="°"></label>
 <label><input type="checkbox" name="reverse">Reverse direction on all pages</label></article>
+<article id="groupControls" hidden><h2>Group controls</h2>
+<label><input type="checkbox" name="wakeGroup">Include switched-off lights in brightness changes</label>
+<small>When some lights are on, adjust the whole group or uncheck to adjust only those already on. If all are off, a new turn brings the group back on at its remembered average.</small>
+<p>All Lights and custom groups use one shared brightness. Effects and palettes stay as they are.</p>
+<p>On All Lights, press to turn everything off. If all lights are off, press to turn them all on.</p></article>
 <article><h2>Presets</h2><label>Selection delay <output></output><input type="range" name="presetDelay" min="100" max="3000" data-unit=" ms"></label>
 <small>Pause for this long after turning to recall the highlighted preset.</small></article></section>
 <button type="button" id="discard">Discard edits</button>
 </form>
-<section hidden id="sec"><h1>Security &amp; Update Setup</h1><p>WLED Dial 0.6.6 · CrowPanel 1.28″</p>
+<section hidden id="allLights">
+<h1>All Lights Presets</h1>
+<p>Local copies saved on this dial. Importing and editing leave the lights as they are.</p>
+<button id="importDevice" class="primary" aria-expanded="false" aria-controls="picker" disabled>Import from Device</button>
+<article hidden id="picker">
+<label for="source">WLED controller</label>
+<select id="source"></select><br>
+<button id="readPresets">Load presets</button>
+<p id="readResult" role="status"></p>
+<div id="available"></div>
+<div id="batch" hidden>
+<small>Existing names get a numbered copy.</small>
+<button id="importSelected" class="primary" disabled>Import selected</button></div>
+</article>
+<p id="libraryResult" role="status" aria-live="polite"></p>
+<h2>On this dial <span id="libraryCount"></span></h2>
+<div id="collection"></div>
+<small>Apply sends the saved look to compatible, enabled controllers included in All Lights.</small>
+</section>
+<section hidden id="sec"><h1>Security &amp; Update Setup</h1><p>WLED Dial 0.7.7 · CrowPanel 1.28″</p>
 <article><h2>Backup &amp; restore</h2><p>Download saved settings without the Wi-Fi password. Import a backup to review before saving.</p>
 <button id="backup">Backup configuration</button><button id="import">Restore configuration</button><input hidden type="file" id="file" accept=".json"></article>
 <article><h2>Maintenance</h2><p>Hold the touchscreen for 1.5 seconds to see the code for updates and resets.</p>
@@ -108,15 +179,17 @@ output{font-variant-numeric:tabular-nums;font-weight:bold}#status{color:#fa0}#st
 <label>Firmware image<input type="file" id="image" accept=".bin"></label>
 <small>Use the CrowPanel firmware.bin application only. Keep power connected.</small><br>
 <button id="update">Manual OTA Update</button></article>
-<article><h2>Factory reset</h2><p>Clear saved dial settings and return to the setup hotspot.</p><button id="reset">Reset dial</button></article>
+<article><h2>Factory reset</h2><p>Clear saved dial settings and local All Lights presets, then return to the setup hotspot.</p><button id="reset">Reset dial</button></article>
 </section>
 <section hidden id="wled"><h1>Go to WLED</h1><nav id="choices" aria-label="Choose a WLED controller"></nav></section>
 <p id="msg" role="status" aria-live="polite"></p>
 </main>
+<script src="/preset-import.js"></script>
+<script src="/controllers.js"></script>
 <script>
 const $=id=>document.getElementById(id),form=$('settings'),fields=form.elements;
-let saved,busy=false,device={},scanTarget;
-const simple=['host','name','apSsid','apHidden','apChannel','apMode','display','ring','timeout','brightnessStep','hueStep','presetDelay','reverse'];
+let saved,busy=false,device={},scanTarget,editor,reports=[];
+const simple=['apSsid','apHidden','apChannel','apMode','display','ring','timeout','brightnessStep','hueStep','presetDelay','reverse','wakeGroup'];
 function route(){
  const page=$(location.hash.slice(1));
  const visible=page?.tagName==='SECTION';
@@ -125,6 +198,8 @@ function route(){
  form.hidden=$('save').hidden=!visible||!form.contains(page);
  $('save').textContent=page===$('wifi')?'Save & Connect':'Save & Restart';
  $('msg').textContent='';window.scrollTo(0,0);
+ if(page===$('allLights')&&saved)openLibrary(saved,reports);
+ if(page===$('controllers')&&editor)refreshReports();
 }
 function openPage(id){history.replaceState(null,'','#'+id);route()}
 document.querySelectorAll('#menu button').forEach(t=>t.onclick=()=>location.hash=t.dataset.page);
@@ -133,6 +208,9 @@ $('help').onclick=()=>alert('Settings apply to the dial only. Save to restart wi
 window.onhashchange=route;route();
 function refresh(){
  form.querySelectorAll('[type=range]').forEach(x=>x.previousElementSibling.value=x.value+x.dataset.unit);
+ const step=Number($('brightnessStep').value);
+ $('brightnessStep').setAttribute('aria-valuetext',step+'% per click');
+ $('stepHelp').textContent='1–10% per click. One step up takes 50% to '+(50+step)+'%.';
 }
 form.oninput=refresh;
 const profileRows=()=>[...$('profiles').children];
@@ -199,34 +277,29 @@ $('networks').onchange=e=>{
  scanTarget.value=e.target.value;field(row,'password').focus();e.target.value='';
 };
 function destinations(s){
- const all=[s,...s.links].filter(item=>item.host);
+ const all=AllLights.devices(s,false,reports);
  if(!all.length)return;
  $('controller').hidden=false;
  $('controller').href=all.length===1?'http://'+all[0].host+'/':'#wled';
+ $('choices').replaceChildren();
  for(const item of all){
   const a=document.createElement('a');
   a.href='http://'+item.host+'/';
   a.textContent=item.name||item.host;
-  if(item.name){
+  if(item.name!==item.host){
    const sub=document.createElement('small');sub.textContent=item.host;a.append(sub);
   }
   $('choices').append(a);
  }
 }
-function addLink(item={host:'',name:''}){
- const row=document.createElement('fieldset');
- row.innerHTML='<label>IPv4 address <input required maxlength="15" inputmode="decimal"></label>'+
-  '<label>Name <input maxlength="48" placeholder="Optional"></label><button type="button">Remove</button>';
- row.elements[0].value=item.host;row.elements[1].value=item.name;
- row.querySelector('button').onclick=()=>{row.remove();$('addLink').disabled=false};
- $('links').append(row);$('addLink').disabled=$('links').childElementCount>=7;
+async function refreshReports(){
+ const result=await editor.refresh();
+ if(result){reports=result;destinations(saved)}
 }
-$('addLink').onclick=()=>addLink();
 function fill(data){
- if(data.version!==1)throw Error('Unsupported backup version.');
- const links=data.links??[];
- if(!Array.isArray(links)||links.length>7||links.some(x=>typeof x.host!=='string'||typeof x.name!=='string'))throw Error();
- data={apSsid:saved.apSsid,apChannel:1,apMode:0,apHidden:false,...data};
+ const pages=Controllers.fromBackup(data);
+ const wake=Controllers.wakeTarget(data,pages);
+ data={apSsid:saved.apSsid,apChannel:1,apMode:0,apHidden:false,...data,brightnessStep:Controllers.stepPercent(data),wakeGroup:Controllers.wakeGroup(data)};
  if(typeof data.ssid!=='string'||!Array.isArray(data.extra??[])||(data.extra??[]).length>3)throw Error();
  for(const k of simple){
   if(typeof data[k]!==typeof saved[k])throw Error('Incomplete backup.');
@@ -237,7 +310,10 @@ function fill(data){
   const x=fields.namedItem(k);
   if(x.type==='checkbox')x.checked=data[k];else x.value=data[k];
  }
- $('links').replaceChildren();$('addLink').disabled=false;links.forEach(addLink);
+ $('groupControls').hidden=device.multiple===false;
+ editor.load(pages);
+ $('wakePage').value=wake.wakePage;
+ $('wakeMode').value=wake.wakeMode;
  $('profiles').replaceChildren();addWifi(data);(data.extra||[]).forEach(addWifi);
  scanTarget=field($('profiles').firstElementChild,'ssid');
  passwordBox($('apPass'),device.apProtected);refresh();
@@ -247,14 +323,17 @@ async function statusCheck(){
  try{const r=await fetch('/status');if(!r.ok)throw Error();$('status').textContent=await r.text()}
  catch{$('status').textContent='Offline'}
  $('status').classList.toggle('online',$('status').textContent==='WLED connected');
+ if(editor&&(!$('controllers').hidden||!$('menu').hidden))refreshReports();
 }
 statusCheck();setInterval(statusCheck,8000);
 Promise.all(['/settings','/device'].map(url=>fetch(url).then(r=>r.json()))).then(([s,info])=>{
  device=info;
  $('localURL').textContent=info.url;$('localIP').textContent=info.ip?'Dial IP: '+info.ip:'';
  $('apIP').textContent=info.apIP||'Not active';
+ editor=Controllers.editor(info.multiple!==false);
  saved=s;fill(s);$('save').disabled=false;
- destinations(s);
+ destinations(s);refreshReports();
+ if(!$('allLights').hidden)openLibrary(s,reports);
  if(!s.ssid&&!location.hash)location.hash='wifi';
 })
  .catch(()=>$('msg').textContent='Could not read settings. Reload this page.');
@@ -278,15 +357,16 @@ form.addEventListener('invalid',e=>{
 },true);
 form.onsubmit=e=>{
  e.preventDefault();if(!saved)return;
- const links=[...$('links').children].map(row=>({host:row.elements[0].value.trim(),name:row.elements[1].value.trim()}));
+ let pages;
+ try{pages=editor.read()}catch(err){openPage('controllers');$('msg').textContent=err.message;return}
  const profiles=profileRows().map(readWifi).filter(p=>p.ssid);
- const data={version:1,links,...(profiles[0]||{ssid:'',password:''}),extra:profiles.slice(1)};
+ const data={version:3,pages,wakePage:+$('wakePage').value,wakeMode:+$('wakeMode').value,
+  ...(profiles[0]||{ssid:'',password:''}),extra:profiles.slice(1)};
  for(const k of simple){
   const x=fields.namedItem(k);
   data[k]=x.type==='checkbox'?x.checked:['range','number','select-one'].includes(x.type)?+x.value:x.value;
  }
- const hosts=[data.host,...links.map(x=>x.host)].filter(Boolean);
- if(new Set(hosts).size!==hosts.length){openPage('controllers');$('msg').textContent='Use a different IPv4 address for each controller.';return}
+ const hosts=pages.map(x=>x.host).filter(Boolean);
  if(!$('apPass').dataset.keep)data.apPassword=$('apPass').value;
  if(profiles.some(p=>p.ip!=='0.0.0.0'&&hosts.includes(p.ip))){openPage('controllers');$('msg').textContent='The dial needs its own IP, different from each WLED controller.';return}
  post('/settings',JSON.stringify(data));
@@ -299,7 +379,7 @@ $('backup').onclick=()=>{
 };
 $('import').onclick=()=>$('file').click();
 $('file').onchange=async e=>{
- try{const f=e.target.files[0];if(!f||f.size>3584)throw Error();fill(JSON.parse(await f.text()));openPage('wifi');
+  try{const f=e.target.files[0];if(!f||f.size>8192)throw Error();fill(JSON.parse(await f.text()));openPage('wifi');
  $('msg').textContent='Backup loaded. Review settings and re-enter Wi-Fi credentials if needed before saving.'}
  catch{$('msg').textContent='Invalid settings backup.'}e.target.value='';
 };
@@ -308,5 +388,5 @@ $('update').onclick=()=>{
  if(!f||!f.name.toLowerCase().endsWith('.bin')){$('msg').textContent='Choose a firmware.bin file.';return}
  if(confirm('Install this firmware and restart the dial?'))post('/update',f);
 };
-$('reset').onclick=()=>{if(confirm('Erase all saved dial settings and restart in setup mode?'))post('/reset','')};
+$('reset').onclick=()=>{if(confirm('Erase all saved dial settings and local All Lights presets, then restart in setup mode?'))post('/reset','')};
 </script></html>)DIAL";

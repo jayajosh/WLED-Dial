@@ -4,6 +4,37 @@
 
 namespace dial {
 
+class SleepTimer {
+public:
+    bool update(uint32_t now, unsigned seconds, bool keepAwake) {
+        if (keepAwake) last = now;
+        sleeping = seconds && now - last >= seconds * 1000U;
+        return sleeping;
+    }
+    bool activity(uint32_t now) {
+        last = now;
+        const bool woke = sleeping;
+        sleeping = false;
+        if (woke) {
+            suppress = true;
+            wakeTime = now;
+        }
+        return woke;
+    }
+    // Consume the rest of a spin, a held contact and the second tap of a
+    // wake gesture. The same short guard covers a simultaneous press.
+    bool consumed(uint32_t now, bool continuing) {
+        if (!suppress) return false;
+        if (now - wakeTime >= 360) suppress = false;
+        else if (continuing) wakeTime = now;
+        return suppress;
+    }
+    bool asleep() const { return sleeping; }
+private:
+    uint32_t last = 0, wakeTime = 0;
+    bool sleeping = false, suppress = false;
+};
+
 // A is bit 1. A rising with B low is clockwise on the reference unit.
 class Encoder {
 public:
@@ -54,7 +85,7 @@ private:
     uint32_t changed = 0;
 };
 
-enum class Swipe { None, Up, Down };
+enum class Swipe { None, Up, Down, Left, Right };
 
 class Gesture {
 public:
@@ -102,9 +133,9 @@ public:
             return Swipe::None;
         }
         if (!down || moved || (code >= 1 && code <= 4)) waiting = false;
-        if (code == 3 || code == 4 || (width >= 30 && width >= height)) {
-            consumed = true;  // don't reinterpret a horizontal drag at its end
-            return Swipe::None;
+        if (width >= 30 && width > height) {
+            consumed = true;
+            return dx < 0 ? Swipe::Left : Swipe::Right;
         }
         if (height >= 30 && height > width) {
             consumed = true;
@@ -113,6 +144,10 @@ public:
         if (code == 1 || code == 2) {
             consumed = true;
             return code == 1 ? Swipe::Down : Swipe::Up;
+        }
+        if (code == 3 || code == 4) {
+            consumed = true;
+            return code == 3 ? Swipe::Left : Swipe::Right;
         }
         return Swipe::None;
     }

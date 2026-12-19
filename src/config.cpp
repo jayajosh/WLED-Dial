@@ -1,5 +1,6 @@
 #include "config.h"
 #include <ArduinoJson.h>
+#include <algorithm>
 #include <cstring>
 
 namespace config {
@@ -27,6 +28,34 @@ bool validHost(const std::string &host) {
     return first && first != 127 && first < 224;
 }
 
+bool normalizeHost(std::string &host) {
+    if (host.empty() || host.size() > 96) return false;
+    if (validHost(host)) return true;
+    if (host.back() == '.') host.pop_back();
+    size_t length = 0;
+    bool letter = false;
+    char previous = 0;
+    for (char &c : host) {
+        if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
+        if (c == '.') {
+            if (!length || previous == '-') return false;
+            length = 0;
+        } else {
+            if (c >= 'a' && c <= 'z') letter = true;
+            else if (!(c >= '0' && c <= '9') && !(length && c == '-')) return false;
+            if (++length > 63) return false;
+        }
+        previous = c;
+    }
+    if (!letter || !length || previous == '-' || host == "localhost") return false;
+    // Do not accept alternate numeric IP representations interpreted by
+    // browsers and some resolvers (e.g. a single hexadecimal integer).
+    const size_t last = host.size() - length;
+    return host.find_first_not_of("0123456789", last) != std::string::npos &&
+           !(host.compare(last, 2, "0x") == 0 &&
+             host.find_first_not_of("0123456789abcdef", last + 2) == std::string::npos);
+}
+
 bool parseBssid(const std::string &s, uint8_t *out) {
     if (s.size() != 17) return false;
     unsigned any = 0;
@@ -46,13 +75,14 @@ bool parseBssid(const std::string &s, uint8_t *out) {
     return any && !(out[0] & 1);
 }
 
-static bool validAddress(const WifiProfile &p, const std::string &host) {
+static bool validAddress(const WifiProfile &p, const Settings &settings) {
     uint32_t ip, gateway, mask;
     if (!ipv4(p.ip, ip) || !ipv4(p.gateway, gateway) || !ipv4(p.mask, mask)) return false;
     if (p.dhcp()) return true;
     const uint32_t hosts = ~mask;
     if (!mask || hosts < 3 || (hosts & (hosts + 1)) || !validHost(p.ip) ||
-        !validHost(p.gateway) || p.ip == host || ip == gateway || (ip & mask) != (gateway & mask)) return false;
+        !validHost(p.gateway) || ip == gateway || (ip & mask) != (gateway & mask)) return false;
+    for (const auto &page : settings.pages) if (page.host == p.ip) return false;
     return (ip & hosts) && (ip & hosts) != hosts &&
            (gateway & hosts) && (gateway & hosts) != hosts;
 }
@@ -75,19 +105,26 @@ std::string encode(const Settings &s, bool privateStorage) {
     doc["apChannel"] = s.apChannel;
     doc["apMode"] = s.apMode;
     if (privateStorage) doc["apPassword"] = s.apPassword;
-    doc["version"] = 1;
-    doc["host"] = s.host;
-    doc["name"] = s.name;
-    JsonArray links = doc["links"].to<JsonArray>();
-    for (const auto &link : s.links) {
-        JsonObject item = links.add<JsonObject>();
-        item["host"] = link.host;
-        item["name"] = link.name;
+    doc["version"] = 3;
+    JsonArray pages = doc["pages"].to<JsonArray>();
+    for (const auto &p : s.pages) {
+        JsonObject item = pages.add<JsonObject>();
+        item["id"] = p.id;
+        if (!p.id) continue;
+        item["name"] = p.name;
+        if (p.device()) {
+            item["host"] = p.host;
+            item["enabled"] = p.enabled;
+            item["all"] = p.all;
+        } else item["members"] = p.members;
     }
     doc["display"] = s.display;
     doc["ring"] = s.ring;
     doc["timeout"] = s.timeout;
+    doc["wakePage"] = s.wakePage;
+    doc["wakeMode"] = s.wakeMode;
     doc["brightnessStep"] = s.brightnessStep;
+    doc["wakeGroup"] = s.wakeGroup;
     doc["hueStep"] = s.hueStep;
     doc["presetDelay"] = s.presetDelay;
     doc["reverse"] = s.reverse;
@@ -99,7 +136,7 @@ std::string encode(const Settings &s, bool privateStorage) {
 bool decode(const std::string &json, const Settings &previous, Settings &result) {
     JsonDocument doc;
     if (json.empty() || json.size() > maxJson || deserializeJson(doc, json) ||
-        !doc["version"].is<int>() || doc["version"].as<int>() != 1 ||
+        !doc["version"].is<int>() ||
         !doc["reverse"].is<bool>()) return false;
     auto text = [](JsonVariantConst field, size_t limit, std::string &dest) {
         JsonString v = field.as<JsonString>();
@@ -114,25 +151,74 @@ bool decode(const std::string &json, const Settings &previous, Settings &result)
         return dest >= low && dest <= high;
     };
     Settings next;
-    if (!text(doc["name"], 48, next.name) ||
-        !text(doc["host"], 15, next.host) || (!next.host.empty() && !validHost(next.host)) ||
-        !number("display", 5, 100, next.display) || !number("ring", 0, 100, next.ring) ||
+    const int version = doc["version"].as<int>();
+    if (version < 1 || version > 3) return false;
+    if (!number("display", 5, 100, next.display) || !number("ring", 0, 100, next.ring) ||
         !number("timeout", 0, 3600, next.timeout) ||
-        !number("brightnessStep", 1, 64, next.brightnessStep) ||
+        !number("brightnessStep", 1, version < 3 ? 64 : 10, next.brightnessStep) ||
         !number("hueStep", 1, 45, next.hueStep) ||
         !number("presetDelay", 100, 3000, next.presetDelay)) return false;
+    // Formats 1 and 2 stored increments out of 255, even for values under 10.
+    if (version < 3)
+        next.brightnessStep = std::max(1, std::min(10, (next.brightnessStep * 100 + 127) / 255));
     next.reverse = doc["reverse"].as<bool>();
-    if (!doc["links"].isNull()) {
-        JsonArrayConst links = doc["links"].as<JsonArrayConst>();
-        if (!links || links.size() > 7) return false;
-        for (JsonObjectConst item : links) {
-            Shortcut link;
-            if (!text(item["host"], 15, link.host) || !validHost(link.host) ||
-                link.host == next.host || !text(item["name"], 48, link.name)) return false;
-            for (const auto &other : next.links) if (link.host == other.host) return false;
-            next.links.push_back(std::move(link));
+    if (!doc["wakeGroup"].isUnbound()) {
+        if (!doc["wakeGroup"].is<bool>()) return false;
+        next.wakeGroup = doc["wakeGroup"].as<bool>();
+    }
+    if (version == 1) {
+        auto legacy = [&](JsonObjectConst obj, bool optional) {
+            Page p{int(next.pages.size())};
+            if (!text(obj["name"], 48, p.name) || !text(obj["host"], 15, p.host)) return false;
+            if (optional && p.host.empty()) return true;
+            if (!validHost(p.host)) return false;
+            next.pages.push_back(p);
+            return true;
+        };
+        if (!legacy(doc.as<JsonObjectConst>(), true)) return false;
+        if (!doc["links"].isNull()) {
+            JsonArrayConst links = doc["links"].as<JsonArrayConst>();
+            if (!links || links.size() > 7) return false;
+            for (JsonObjectConst item : links) if (!legacy(item, false)) return false;
+        }
+    } else {
+        // Older saves may contain the retired group mode. Never restore it.
+        if (!doc["relative"].isUnbound() && !doc["relative"].is<bool>()) return false;
+        JsonArrayConst pages = doc["pages"].as<JsonArrayConst>();
+        if (!pages || pages.size() > maxDevices + maxGroups + 1) return false;
+        next.pages.clear();
+        for (JsonObjectConst item : pages) {
+            if (!item["id"].is<int>()) return false;
+            Page p(item["id"].as<int>());
+            if (p.id < 0 || p.id > maxDevices + maxGroups ||
+                (p.id && !text(item["name"], 48, p.name))) return false;
+            if (p.device()) {
+                if (!text(item["host"], 96, p.host) || !normalizeHost(p.host) ||
+                    !item["enabled"].is<bool>() || !item["all"].is<bool>()) return false;
+                p.enabled = item["enabled"].as<bool>();
+                p.all = item["all"].as<bool>();
+            } else if (p.id) {
+                if (!item["members"].is<unsigned>() || p.name.find_first_not_of(' ') == std::string::npos)
+                    return false;
+                p.members = item["members"].as<unsigned>();
+                if (!p.members) return false;
+            }
+            next.pages.push_back(std::move(p));
         }
     }
+    unsigned seen = 0, devices = 0;
+    for (const auto &p : next.pages) {
+        if (seen & (1U << p.id)) return false;
+        seen |= 1U << p.id;
+        devices |= p.deviceMask();
+        for (const auto &q : next.pages)
+            if (p.id != q.id && p.device() && p.host == q.host) return false;
+    }
+    if (!(seen & 1)) return false;
+    if ((!doc["wakePage"].isUnbound() && !number("wakePage", 0, 2 * maxDevices, next.wakePage)) ||
+        (!doc["wakeMode"].isUnbound() && !number("wakeMode", 0, 2, next.wakeMode)) ||
+        !(seen & (1U << next.wakePage))) return false;
+    for (const auto &p : next.pages) if (p.members & ~devices) return false;
     auto profile = [&](JsonObjectConst obj, WifiProfile &p) {
         uint8_t mac[6];
         if (!text(obj["ssid"], 32, p.ssid) ||
@@ -141,7 +227,7 @@ bool decode(const std::string &json, const Settings &previous, Settings &result)
             (!obj["ip"].isNull() && !text(obj["ip"], 15, p.ip)) ||
             (!obj["gateway"].isNull() && !text(obj["gateway"], 15, p.gateway)) ||
             (!obj["mask"].isNull() && !text(obj["mask"], 15, p.mask)) ||
-            !validAddress(p, next.host)) return false;
+            !validAddress(p, next)) return false;
         if (!obj["password"].isNull()) {
             if (!text(obj["password"], 63, p.password)) return false;
         } else if (!p.ssid.empty()) {

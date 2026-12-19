@@ -31,6 +31,9 @@ def main():
     test("controls", f"-I{deps}/ArduinoJson/src", "src/wled.cpp",
          "tests/controls.cpp", "tests/wled.cpp")
     test("config", f"-I{deps}/ArduinoJson/src", "src/config.cpp", "tests/config.cpp")
+    test("room", f"-I{deps}/ArduinoJson/src", "src/room.cpp", "src/wled.cpp", "tests/room.cpp")
+    test("groups", f"-I{deps}/ArduinoJson/src", "src/room.cpp", "src/wled.cpp", "tests/groups.cpp")
+    test("library", f"-I{deps}/ArduinoJson/src", "src/library.cpp", "tests/library.cpp")
 
     config = configparser.ConfigParser()
     config.read(root / "platformio.ini")

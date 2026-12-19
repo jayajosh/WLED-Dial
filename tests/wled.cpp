@@ -86,8 +86,7 @@ void coldBootAndRefresh() {
     d.press();
     d.finish(50, true, read(R"({"on":false,"bri":47})"));
     assert(d.link() == Link::Ready && !d.light().on && d.light().brightness == 47);
-    d.turn(3);
-    assert(d.next(2049).kind == Kind::Idle);
+    assert(d.next(2049).kind == Kind::Idle); // no wake on a read
     assert(d.next(2050).kind == Kind::Read);
     d.finish(2100, true, fixture());
     assert(d.light().on && d.light().brightness == 100);
@@ -95,8 +94,8 @@ void coldBootAndRefresh() {
     assert(d.next(4100).kind == Kind::Read);
     d.turn(2);  // delayed GET should not undo this edit
     d.finish(4300, true, fixture());
-    assert(d.light().brightness == 124);
-    expectPatch(d.next(4301), R"({"bri":124,"udpn":{"nn":true}})");
+    assert(d.light().brightness == 125);
+    expectPatch(d.next(4301), R"({"bri":125,"udpn":{"nn":true}})");
 }
 
 void rapidInput() {
@@ -109,22 +108,75 @@ void rapidInput() {
     d.turn(-2);
     assert(d.next(20).kind == Kind::Idle);
     d.finish(30, true, {});
-    assert(d.light().brightness == 231 && d.next(90).kind == Kind::Idle);
+    assert(d.light().brightness == 230 && d.next(90).kind == Kind::Idle);
     d.press();
-    d.turn(3);
     d.press();
     d.turn(-1);
-    expectPatch(d.next(91), R"({"bri":231,"udpn":{"nn":true}})");
+    expectPatch(d.next(91), R"({"bri":230,"udpn":{"nn":true}})");
     d.finish(100, true, {});
     expectPatch(d.next(171), R"({"on":false,"udpn":{"nn":true}})");
     d.finish(190, true, {});
     expectPatch(d.next(251), R"({"on":true,"udpn":{"nn":true}})");
     d.finish(270, true, {});
-    expectPatch(d.next(331), R"({"bri":219,"udpn":{"nn":true}})");
+    expectPatch(d.next(331), R"({"bri":217,"udpn":{"nn":true}})");
     d.finish(350, true, {});
     assert(d.next(411).kind == Kind::Read);
-    d.finish(450, true, read(R"({"on":true,"bri":219})"));
-    assert(d.light().brightness == 219 && d.next(451).kind == Kind::Idle);
+    d.finish(450, true, read(R"({"on":true,"bri":217})"));
+    assert(d.light().brightness == 217 && d.next(451).kind == Kind::Idle);
+}
+
+void brightnessPower() {
+    for (int direction : {-1, 1}) {
+        Dial d(true);
+        assert(d.next(0).kind == Kind::Read);
+        const auto off = read(R"({"on":false,"bri":47})");
+        d.finish(1, true, off);
+        assert(d.next(2001).kind == Kind::Read);
+        d.turn(direction, 2002);
+        assert(d.light().on && d.light().brightness == 47);
+        d.finish(2010, true, off); // older read cannot cancel wake
+        assert(d.light().on && d.light().brightness == 47);
+        d.turn(1, 2011);
+        expectPatch(d.next(2012), R"({"on":true,"bri":59,"udpn":{"nn":true}})");
+        d.finish(2020, true, {});
+        assert(d.next(2100).kind == Kind::Read);
+        d.finish(2101, true, read(R"({"on":true,"bri":59})"));
+        d.undo();
+        expectPatch(d.next(2110), R"({"on":false,"bri":47,"udpn":{"nn":true}})");
+    }
+    Dial d(true);
+    assert(d.next(0).kind == Kind::Read);
+    d.finish(1, true, read(R"({"on":true,"bri":26})")); // 10%
+    d.turn(-1, 100);
+    d.turn(-1, 110);
+    assert(!d.light().on && d.light().brightness == 13);
+    expectPatch(d.next(120), R"({"on":false,"bri":13,"udpn":{"nn":true}})");
+    d.finish(130, true, {});
+    assert(d.next(210).kind == Kind::Read);
+    d.finish(211, true, read(R"({"on":false,"bri":13})"));
+    d.turn(-1, 220);
+    assert(!d.light().on && d.next(221).kind == Kind::Idle);
+    d.undo();
+    expectPatch(d.next(222), R"({"on":true,"bri":26,"udpn":{"nn":true}})");
+
+    // A brightness turn can change power, so an intervening hue edit
+    // must still be applied while the strip is on.
+    Dial queued(true);
+    auto low = fixture();
+    low.on = false;
+    low.brightness = 13;
+    assert(queued.next(0).kind == Kind::Read);
+    queued.finish(1, true, low);
+    queued.turn(1, 10);
+    queued.swipe(Swipe::Up);
+    queued.turn(1, 20);
+    queued.swipe(Swipe::Down);
+    queued.turn(-1, 30);
+    expectPatch(queued.next(40), R"({"on":true,"bri":13,"udpn":{"nn":true}})");
+    queued.finish(45, true, {});
+    assert(queued.next(120).kind == Kind::Colour);
+    queued.finish(125, true, {});
+    expectPatch(queued.next(200), R"({"on":false,"bri":13,"udpn":{"nn":true}})");
 }
 
 void colour() {
@@ -164,7 +216,7 @@ void effectWithoutHueTurn() {
     d.finish(2130, true, fixture());
     d.swipe(Swipe::Down);
     d.turn(-1);
-    expectPatch(d.next(2140), R"({"bri":88,"udpn":{"nn":true}})");
+    expectPatch(d.next(2140), R"({"bri":87,"udpn":{"nn":true}})");
 }
 
 void presets() {
@@ -223,6 +275,46 @@ void presets() {
     full += "}";
     assert(wled::parsePresets(full.data(), full.size(), entries) && entries.size() == 250);
     assert(entries.front().id == 1 && entries.back().id == 250);
+}
+
+void masterDuringPreset() {
+    Dial d(true);
+    assert(d.next(0).kind == Kind::Read);
+    d.finish(1, true, fixture());
+    d.setPresets({{1, "Night"}});
+    d.setMode(Mode::Presets);
+    d.turn(1, 10);
+    assert(d.next(460).kind == Kind::Preset);
+    d.setMode(Mode::Brightness);
+    assert(d.power(false, true)); // switched to All Lights before the preset replied
+    d.finish(470, true, {});
+    assert(d.next(540).kind == Kind::Read);
+    auto after = fixture();
+    after.on = false;
+    d.finish(545, true, after);
+    expectPatch(d.next(550), R"({"on":false,"tt":0,"v":true,"udpn":{"nn":true}})");
+    d.finish(555, true, {});
+    assert(d.next(630).kind == Kind::Idle); // acknowledgement only: delayed GET
+    assert(d.next(635).kind == Kind::Read);
+    d.finish(640, true, after);
+    d.undo(); // restore the power observed after the preset
+    expectPatch(d.next(650), R"({"on":false,"udpn":{"nn":true}})");
+}
+
+void masterExpiry() {
+    Dial d(true);
+    assert(d.next(0).kind == Kind::Read);
+    d.finish(1, true, fixture());
+    assert(d.power(false, true));
+    assert(d.next(100).immediate);
+    d.finish(2100, true, fixture()); // too late to correct
+    assert(d.light().on && d.next(2101).kind == Kind::Idle);
+    assert(d.power(false, true));
+    assert(d.next(2200).immediate);
+    d.finish(2250, true, read(R"({"on":false,"bri":100})"));
+    assert(d.next(4250).kind == Kind::Read);
+    d.finish(4260, true, fixture()); // later external change, no echo
+    assert(d.light().on && d.next(4261).kind == Kind::Idle);
 }
 
 void undo() {
@@ -298,9 +390,12 @@ void testWled() {
     fixtures();
     coldBootAndRefresh();
     rapidInput();
+    brightnessPower();
     colour();
     effectWithoutHueTurn();
     presets();
+    masterDuringPreset();
+    masterExpiry();
     undo();
     recovery();
     puts("PASS: WLED fixtures, cold boot, refresh races, patch ordering, RGB(W) and recovery");

@@ -8,16 +8,20 @@
 
 namespace dial {
 
+constexpr uint32_t turnWindowMs = 450;
+
 struct Rgb {
     uint8_t r, g, b;
 };
 
 Rgb wheel(int degrees);
 int hueOf(Rgb rgb);
+int brightnessPercent(uint8_t level);
+uint8_t stepBrightness(uint8_t level, int detents, int percentPerDetent);
 
 struct Light {
     bool on = false;
-    uint8_t brightness = 0;  // zero means no sample yet, never sent to WLED
+    uint8_t brightness = 0;  // last nonzero WLED level; zero means no sample yet
     int segment = -1;       // no editable primary colour
     Rgb rgb = {};
     int white = -1;         // RGB, not RGBW
@@ -26,18 +30,30 @@ struct Light {
     int palette = -1;
 };
 
+uint8_t brightnessTarget(const Light &light, int detents, int step, bool continuing);
+
 struct Preset {
     int id;
     std::string name;
 };
 using Presets = std::vector<Preset>;
+int stepPreset(int index, int count, int steps, bool reverse);
 
 enum class Mode { Brightness, Hue, Presets };
 enum class Link { Preview, Connecting, Ready, Stale };
-enum class Kind { Idle, Read, Info, List, Power, Brightness, Colour, Preset, Restore, RevertColour };
+Rgb primaryColour(const Light &light);
+Rgb ringColour(const Light &light, Mode mode, Link link, int ringPercent);
+enum class Kind : uint8_t { Idle, Read, Info, List, Power, Brightness, Colour, Preset, LocalPreset, Restore, RevertColour };
+
+inline bool stateEdit(Kind kind) {
+    return kind == Kind::Power || kind == Kind::Brightness ||
+           kind == Kind::Colour || kind == Kind::RevertColour;
+}
 
 struct Request {
     Kind kind = Kind::Idle;
+    bool immediate = false; // All Lights power: skip fade and request inline state
+    bool setPower = false;  // brightness crossed zero or is restoring power
     Light value;
 };
 
@@ -63,22 +79,29 @@ public:
     int selected() const;
     bool browsing() const { return pendingPreset >= 0; }
     bool loading() const { return awaitingState; }
+    bool canRecallLocal() const;
+    void queueLocal(int position);
 
     void swipe(Swipe direction);
+    void setMode(Mode mode);
     void press();
+    bool power(bool on, bool master = false);
+    bool adjust(Kind kind, int absolute, uint32_t now, bool overwrite = false);
     void turn(int detents, uint32_t now = 0);
     void undo();
 
-    Request next(uint32_t now);
+    bool pendingEdit(uint32_t now) const;
+    bool masterPending() const { return count && pending[0].immediate; }
+    Request next(uint32_t now, uint32_t interval = 2000);
     void finish(uint32_t now, bool success, const Light &sample);
     void disconnected();
 
 private:
-    int ringPercent = 50, brightnessStep = 12, hueStep = 5;
+    int ringPercent = 50, brightnessStep = config::defaultBrightnessStep, hueStep = 5;
     bool reverse = false;
     uint32_t presetDelay = 450;
     bool editable() const;
-    void edit(Kind kind, const Light &value);
+    bool edit(Kind kind, const Light &value, bool immediate = false);
     void reconcile(const Light &sample);
     void remember(Kind kind);
 
@@ -89,6 +112,7 @@ private:
     bool grouping = false;
     bool awaitingState = false;
     bool undoRequested = false;
+    bool refreshPowerUndo = false;
     Kind undoKind = Kind::Idle;
     Light before;
 
@@ -100,6 +124,7 @@ private:
     unsigned count = 0;
     Kind flight = Kind::Idle;
     bool needRead = true;
+    uint8_t masterAttempts = 0;
     bool pacing = false;
     uint32_t lastWrite = 0;
     uint32_t lastRead = 0;

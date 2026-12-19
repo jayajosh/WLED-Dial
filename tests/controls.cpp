@@ -56,8 +56,11 @@ static void touch() {
     assert(finger.sample(false, 0, 0, 0) == Swipe::None);
     for (int direction : {-1, 1}) {
         assert(finger.sample(true, 120, 100, 0) == Swipe::None);
-        assert(finger.sample(true, 120 + direction * 80, 140, 0) == Swipe::None);
+        const auto expected = direction < 0 ? Swipe::Left : Swipe::Right;
+        assert(finger.sample(true, 120 + direction * 80, 140, 0) == expected);
         assert(finger.sample(false, 0, 0, direction < 0 ? 3 : 4) == Swipe::None);
+        assert(finger.sample(true, 120, 100, 0) == Swipe::None);
+        assert(finger.sample(false, 0, 0, direction < 0 ? 3 : 4) == expected);
     }
     auto tap = [&](int x, uint32_t t, uint8_t code) {
         finger.sample(true, x, 120, 0, t);
@@ -84,7 +87,7 @@ static void ringAndUndo() {
     assert(initial.b == 64 && initial.r == 0);
     d.turn(3, 10);
     d.turn(1, 200);
-    assert(d.ring().b == 88 && d.light().brightness == 176);
+    assert(d.ring().b == 90 && d.light().brightness == 179);
     d.swipe(Swipe::Up);
     d.undo();
     assert(d.ring().b == 64);
@@ -106,6 +109,40 @@ static void ringAndUndo() {
     assert(d.light().brightness == 255 && d.ring().b == 128);
 }
 
+static void percentageSteps() {
+    for (int step = 1; step <= 10; ++step) {
+        config::Settings s;
+        s.brightnessStep = step;
+        Dial d(false);
+        d.configure(s);
+        d.turn(-1000);
+        assert(!d.light().on && !d.ring().b);
+        d.turn(1); // reverse immediately: first detent restores 50%
+        for (int p = 50; p < 100; p += step) {
+            assert(brightnessPercent(d.light().brightness) == p);
+            d.turn(1);
+        }
+        assert(d.light().brightness == 255);
+        for (int p = 100; p > 0; p -= step) {
+            assert(d.light().on);
+            assert(brightnessPercent(d.light().brightness) == p);
+            d.turn(-1);
+        }
+        assert(!d.light().on);
+        const int last = d.light().brightness;
+        for (int t = 100; t < 1000; t += 100) d.turn(-1, t);
+        assert(!d.light().on && d.light().brightness == last);
+        d.turn(-1, 1350);
+        assert(d.light().on && d.light().brightness == last);
+        for (int level = 1; level <= 255; ++level) {
+            const int p = brightnessPercent(level);
+            assert(p >= 1 && p <= 100);
+            assert(brightnessPercent(stepBrightness(level, 1, step)) == (p + step > 100 ? 100 : p + step));
+            assert(brightnessPercent(stepBrightness(level, -1, step)) == (p - step < 0 ? 0 : p - step));
+        }
+    }
+}
+
 static void preview() {
     Dial d(false);
     assert(d.link() == Link::Preview && d.mode() == Mode::Brightness);
@@ -115,13 +152,12 @@ static void preview() {
     d.turn(-10);
     assert(d.light().brightness == initial);
     d.turn(-1000);
-    assert(d.light().brightness == 1 && d.light().on);
+    assert(!d.light().on && d.light().brightness == initial);
     d.turn(1000);
     assert(d.light().brightness == 255);
     d.press();
     assert(!d.light().on);
-    d.turn(-10);
-    d.press();
+    d.turn(-1);
     assert(d.light().on && d.light().brightness == 255);
     d.swipe(Swipe::None);
     assert(d.mode() == Mode::Brightness);
@@ -142,11 +178,27 @@ static void preview() {
 void testWled();
 
 int main() {
+    SleepTimer idle;
+    const uint32_t start = 0xffffc000U;
+    idle.activity(start);
+    assert(!idle.update(start + 29999, 30, false));
+    assert(idle.update(start + 30000, 30, false));
+    assert(idle.activity(start + 30010) && !idle.asleep());
+    assert(idle.consumed(start + 30010, false));
+    for (unsigned i = 1; i <= 10; ++i) {
+        assert(!idle.activity(start + 30010 + 100*i));
+        assert(idle.consumed(start + 30010 + 100*i, true));
+    }
+    assert(idle.consumed(start + 31369, false));
+    assert(!idle.consumed(start + 31370, false));
+    assert(!idle.update(start + 70000, 30, true));
+    assert(!idle.update(start + 100000, 0, false));
     encoder();
     button();
     touch();
     preview();
+    percentageSteps();
     ringAndUndo();
-    puts("PASS: quadrature, debounce, swipes, offline controls and hue wheel");
+    puts("PASS: quadrature, debounce, swipes, 1-10% brightness steps, offline controls and hue wheel");
     testWled();
 }
