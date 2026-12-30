@@ -70,6 +70,16 @@ static void brightnessSettings() {
         return decode(json, Settings{}, restored);
     };
     assert(doc["wakeGroup"] == true);
+    doc["groupRelative"]=true;
+    doc["pages"][3]["segments"]["1"]=7;
+    doc["pages"][2]["hidden"]=true;
+    doc["dimAfter"]=10;
+    doc["accelerate"]=true;
+    assert(load() && restored.relative && restored.accelerate && restored.dimAfter==10 &&
+           restored.pages[2].hidden && restored.pages[3].segments[0]==7);
+    doc["pages"][3]["segments"]["1"]=256;
+    assert(!load());
+    assert(!deserializeJson(doc,encode(s,true)));
     doc["wakeGroup"] = false;
     assert(load() && !restored.wakeGroup);
     assert(decode(encode(restored), s, restored) && !restored.wakeGroup);
@@ -79,6 +89,23 @@ static void brightnessSettings() {
     assert(!load());
     doc.remove("wakeGroup");
     assert(load() && restored.wakeGroup);
+    doc["palettePage"]=1;
+    assert(load() && restored.palettePage==1);
+    doc["palettePage"]=2;
+    assert(!load());
+    doc.remove("palettePage");
+    assert(load() && restored.palettePage==0);
+    assert(restored.extraPages.empty() && restored.palettePresets.empty());
+    doc["extraPages"]="qxtseacg";
+    doc["palettePresets"]="Ocean|Forest";
+    assert(load() && restored.hasPage('q') && restored.palettePresets=="Ocean|Forest");
+    assert(decode(encode(restored),s,restored) && restored.extraPages=="qxtseacg");
+    doc["extraPages"]="qq";
+    assert(!load());
+    doc["extraPages"]="z";
+    assert(!load());
+    doc.remove("extraPages");
+    doc.remove("palettePresets");
     for (int step = 1; step <= 10; ++step) {
         doc["brightnessStep"] = step;
         assert(load() && restored.brightnessStep == step);
@@ -182,6 +209,11 @@ int main() {
     assert(!decode(encode(badWake), s, restored));
     badWake.wakePage = 0;
     badWake.wakeMode = 3;
+    assert(decode(encode(badWake), s, restored) && restored.wakeMode == 3);
+    const auto storage = encode(badWake, true);
+    assert(storage.find("\"wakeMode\":0") != std::string::npos);
+    assert(decode(storage, Settings{}, restored) && restored.wakeMode == 3);
+    badWake.wakeMode = 4;
     assert(!decode(encode(badWake), s, restored));
     assert(restored.pages.size() == 4 && restored.pages[2].name == "Shelf");
     for (const auto &host : {"192.0.2.11", "192.0.2.12", "bad/address"}) {

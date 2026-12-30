@@ -19,7 +19,7 @@ class Catalog {
 public:
     bool decode(const std::string &stored, dial::Presets &menu);
     uint32_t revision() const { return data["revision"].as<uint32_t>(); }
-    std::string patch(int position, JsonObjectConst live) const;
+    std::string patch(int position, JsonObjectConst live, int device=0) const;
 private:
     JsonDocument data = document();
 };

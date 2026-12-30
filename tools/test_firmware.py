@@ -31,8 +31,11 @@ def main():
     test("controls", f"-I{deps}/ArduinoJson/src", "src/wled.cpp",
          "tests/controls.cpp", "tests/wled.cpp")
     test("config", f"-I{deps}/ArduinoJson/src", "src/config.cpp", "tests/config.cpp")
-    test("room", f"-I{deps}/ArduinoJson/src", "src/room.cpp", "src/wled.cpp", "tests/room.cpp")
-    test("groups", f"-I{deps}/ArduinoJson/src", "src/room.cpp", "src/wled.cpp", "tests/groups.cpp")
+    room = [f"-I{deps}/ArduinoJson/src", "src/room.cpp", "src/wled.cpp", "src/lighting.cpp", "src/library.cpp"]
+    test("room", *room, "tests/room.cpp")
+    test("navigation", *room, "tests/navigation.cpp")
+    test("groups", *room, "tests/groups.cpp")
+    test("lighting", *room, "tests/lighting.cpp")
     test("library", f"-I{deps}/ArduinoJson/src", "src/library.cpp", "tests/library.cpp")
 
     config = configparser.ConfigParser()
@@ -46,7 +49,7 @@ def main():
     library = out / ("lvgl.lib" if sys.platform == "win32" else "liblvgl.a")
     run("build-lib", "--name", "lvgl", "-lc", "-O", "ReleaseFast", *flags,
         f"@{rsp}", f"-femit-bin={library}")
-    test("display", *flags, "src/ui.cpp", "tests/display.cpp", library)
+    test("display", f"-I{deps}/ArduinoJson/src", *flags, "src/ui.cpp", "tests/display.cpp", library)
 
 
 if __name__ == "__main__":

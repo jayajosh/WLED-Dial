@@ -626,7 +626,80 @@ void longRun() {
     puts("PASS: 900 simulated seconds, eight controllers, wrap, rapid switching, outages and wake");
 }
 
+void temperaturePages() {
+    config::Settings s;
+    s.extraPages="t";
+    s.pages = {{0}, {1,"rgb.local"}, {2,"white.local"}, {3,"both.local"}, {4,"off.local"}};
+    s.wakePage = 2;
+    s.wakeMode = int(Mode::Temperature);
+    Room r;
+    r.configure(s);
+    for (int i = 0; i < 4; ++i) {
+        const auto j = r.next(1);
+        assert(j.request.kind == Kind::Read);
+        auto l = sample(j.id);
+        if (j.id > 1) {
+            l.cctSegment = 10 + j.id;
+            l.cct = j.id == 2 ? 0 : 255;
+        }
+        if (j.id == 2) l.segment = -1;
+        if (j.id == 4) l.on = false;
+        r.finish(j, 1, true, j.id, l);
+    }
+    for (int n = 0; n < 8; ++n) {
+        auto j = r.next(3);
+        assert(j.request.kind == Kind::List || j.request.kind == Kind::Info);
+        Presets empty;
+        r.finish(j, 3, true, j.id, {}, "Device", &empty);
+    }
+    assert(!r.next(4).id);
+    r.swipe(Swipe::Down);
+    assert(r.view().mode == Mode::Temperature && r.view().mixedTemperature && r.view().light.cct == 128);
+    r.turn(1, 10);
+    auto a = r.next(11), b = r.next(11);
+    assert(a.id != b.id && a.id + b.id == 5 && !r.next(11).id);
+    for (auto j : {a,b}) {
+        assert(j.request.kind == Kind::Temperature && j.request.value.cct == 140);
+        assert(j.request.value.cctSegment == 10+j.id);
+        r.finish(j, 12, true, j.address, j.request.value);
+    }
+    assert(!r.view().mixedTemperature && !r.view().unconfirmed);
+    r.undo();
+    for (int i = 0; i < 2; ++i) {
+        auto j = r.next(100);
+        assert(j.request.kind == Kind::Temperature && j.request.value.cct == (j.id == 2 ? 0 : 255));
+        r.finish(j, 105, true, j.address, j.request.value);
+    }
+    r.swipe(Swipe::Left);
+    assert(r.view().mode == Mode::Brightness);
+    r.swipe(Swipe::Down);
+    assert(r.view().mode == Mode::Hue); // RGB, empty presets
+    r.swipe(Swipe::Left);
+    assert(r.view().mode == Mode::Brightness);
+    r.swipe(Swipe::Up);
+    assert(r.view().mode == Mode::Temperature); // white only
+    r.swipe(Swipe::Left);
+    assert(r.view().mode == Mode::Temperature);
+    r.swipe(Swipe::Down);
+    assert(r.view().mode == Mode::Hue && !r.next(200).id);
+    r.wake();
+    auto refresh = r.next(201);
+    assert(refresh.id == 2 && refresh.request.kind == Kind::Read);
+    r.finish(refresh, 202, true, 2, r.device(2).light());
+    assert(r.view().mode == Mode::Temperature && !r.next(203).id);
+    r.wake();
+    refresh = r.next(204);
+    auto plain = sample(2);
+    plain.segment = -1;
+    r.finish(refresh, 205, true, 2, plain);
+    for (auto direction : {Swipe::Up, Swipe::Down}) {
+        r.swipe(direction);
+        assert(r.view().mode == Mode::Brightness && !r.next(210).id);
+    }
+}
+
 int main() {
+    temperaturePages();
     singleWake();
     wakeAndRefresh();
     longRun();

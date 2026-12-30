@@ -18,7 +18,9 @@ void setup() {
     config::load();
     displayReady = board::begin();
     if (!displayReady) return;
+#ifdef DIAL_OFFLINE
     ui::colourCheck();
+#endif
     delay(1500);
     board::startInputs();
 #ifdef DIAL_OFFLINE
@@ -26,6 +28,28 @@ void setup() {
     Serial.println("Offline preview");
 #else
     const bool forced = board::bootHeld();
+    // Require a separate, deliberate hold in recovery. A stuck button
+    // at startup must never erase settings.
+    if (forced) {
+        ui::notice("RECOVERY\nRelease for setup\nThen hold 10s\nto erase dial data");
+        lv_timer_handler();
+        const auto started=millis();
+        while (board::bootHeld() && millis()-started<5000) delay(20);
+        if (!board::bootHeld()) {
+            delay(200);
+            const auto released=millis();
+            while (!board::bootHeld() && millis()-released<3000) delay(20);
+            if (board::bootHeld()) {
+                ui::notice("ERASE DIAL DATA\nRelease to cancel\nHold for 10s");
+                lv_timer_handler();
+                const auto held=millis();
+                while (board::bootHeld() && millis()-held<10000) delay(20);
+                if (millis()-held>=10000 && board::bootHeld() &&
+                    library::clear() && config::save(config::defaults())) ESP.restart();
+            }
+        }
+        ui::notice("");
+    }
     setupOnly = forced || config::active.ssid.empty();
     controller.configure(config::active, setupOnly);
     WiFi.persistent(false);

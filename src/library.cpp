@@ -75,6 +75,21 @@ bool valid(JsonObjectConst item) {
         const auto k = p.key();
         const auto v = p.value();
         if (k == "name") continue;
+        if (k=="enabled") {
+            if (!v.is<bool>()) return false;
+            continue;
+        }
+        if (k=="targets") {
+            if (!v.is<uint8_t>() || !v.as<int>()) return false;
+            continue;
+        }
+        if (k=="levels") {
+            if (!v.is<JsonObjectConst>()) return false;
+            for (JsonPairConst level:v.as<JsonObjectConst>())
+                if (level.key().size()!=1 || *level.key().c_str()<'1' || *level.key().c_str()>'8' ||
+                    !level.value().is<uint8_t>()) return false;
+            continue;
+        }
         if (k == "transition") {
             if (!v.is<unsigned>() || v.as<unsigned>() > 655) return false;
             continue;
@@ -167,24 +182,30 @@ bool Catalog::decode(const std::string &stored, dial::Presets &menu) {
         data["items"].size() > 250) return false;
     dial::Presets names;
     names.reserve(data["items"].size());
+    int position=0;
     for (JsonObjectConst item : data["items"].as<JsonArrayConst>()) {
         if (!valid(item)) return false;
-        names.push_back({int(names.size()) + 1, item["name"].as<const char *>()});
+        ++position;
+        if (item["enabled"]!=false) names.emplace_back(position, item["name"].as<const char *>(),item["targets"] | 0U);
     }
     menu = std::move(names);
     return true;
 }
 
-std::string Catalog::patch(int position, JsonObjectConst live) const {
+std::string Catalog::patch(int position, JsonObjectConst live, int device) const {
     const auto items = data["items"].as<JsonArrayConst>();
     const auto state = live["state"];
     if (position < 1 || size_t(position) > items.size() || !state["on"].is<bool>() ||
         !state["bri"].is<uint8_t>() || !live["info"]["leds"].is<JsonObjectConst>() ||
         live["info"]["live"].as<bool>()) return {};
     const auto item = items[position - 1];
+    if (item["enabled"]==false || (item["targets"].is<int>() &&
+        (device<1 || device>8 || !(item["targets"].as<int>() & (1<<(device-1)) )))) return {};
     auto body = document();
     body["udpn"]["nn"] = true;
     for (const char *key : {"on", "bri"}) if (!item[key].isUnbound()) body[key] = item[key];
+    auto overrideLevel=item["levels"][std::to_string(device)];
+    if (overrideLevel.is<uint8_t>()) body["bri"]=overrideLevel;
     if (!item["transition"].isUnbound()) body["tt"] = item["transition"];
     const auto parts = item["seg"].as<JsonArrayConst>();
     if (parts.size()) {
@@ -218,7 +239,10 @@ const char *change(std::string &stored, const std::string &request) {
     const uint32_t revision = doc["revision"];
     if (action["revision"].as<uint32_t>() != revision) return "Library changed. Reload before saving.";
     JsonArray items = doc["items"].as<JsonArray>();
-    if (action["import"].is<JsonArray>() && action.size() == 2) {
+    if (action["replace"].is<JsonArray>() && action.size()==3 && action["confirmed"]==true) {
+        if (action["replace"].size()>250 || !doc["items"].set(action["replace"])) return "Library too large.";
+        items=doc["items"].as<JsonArray>();
+    } else if (action["import"].is<JsonArray>() && action.size() == 2) {
         JsonArrayConst batch = action["import"].as<JsonArrayConst>();
         if (!batch.size() || items.size() + batch.size() > 250) return "Choose 1–250 presets within the library limit.";
         for (JsonObjectConst item : batch) {

@@ -18,7 +18,9 @@ struct Page {
     int id;
     std::string host, name;
     bool enabled = true, all = true;
+    bool hidden = false;
     unsigned members = 0;
+    int16_t segments[maxDevices]={-1,-1,-1,-1,-1,-1,-1,-1};
     Page(int id = 0, const std::string &host = "", const std::string &name = "")
         : id(id), host(host), name(name) {}
     bool device() const { return id > 0 && id <= maxDevices; }
@@ -40,9 +42,19 @@ struct Settings : WifiProfile {
     int apChannel = 1, apMode = AtBoot;
     std::vector<Page> pages{Page{}};
     int display = 50, ring = 50, timeout = 30;
-    int wakePage = 0, wakeMode = 0; // stable page ID, then Brightness/Hue/Presets
+    int wakePage = 0, wakeMode = 0; // stable page ID and dial::Mode
     int brightnessStep = defaultBrightnessStep, hueStep = 5, presetDelay = 450;
     bool reverse = false, wakeGroup = true;
+    bool relative = false;
+    std::string favourites, hiddenNames;
+    int colourStep = 5;
+    int dimAfter=0, pressAction=0, tapAction=1;
+    std::string modeOrder="htpsefacg";
+    bool accelerate=false, rememberPage=false, invertSwipe=false, advanced=true, startAtWake=false;
+    int palettePage=0; // 0: Colour, 1: Palette
+    std::string extraPages, palettePresets;
+    bool hasPage(char code) const { return extraPages.find(code)!=std::string::npos; }
+    bool needsPalettes() const { return palettePage || hasPage('x') || hasPage('q'); }
 };
 
 // Only load() changes the active settings, before either worker starts.

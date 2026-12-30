@@ -64,6 +64,8 @@ public:
 };
 
 Panel screen;
+extern const uint8_t logoStart[] asm("_binary_src_boot_png_start");
+extern const uint8_t logoEnd[] asm("_binary_src_boot_png_end");
 Adafruit_NeoPixel pixels(pixelCount, pixelPin, NEO_GRB + NEO_KHZ800);
 QueueHandle_t edges;
 dial::Encoder encoder;
@@ -81,6 +83,8 @@ void flush(lv_display_t *display, const lv_area_t *area, uint8_t *pixels) {
 }
 
 bool startPanel() {
+    pinMode(backlight, OUTPUT);
+    digitalWrite(backlight, LOW);
     if (!screen.init()) return false;
     screen.initDMA();
     screen.fillScreen(0);
@@ -98,6 +102,14 @@ bool startPanel() {
     lv_display_set_color_format(display, LV_COLOR_FORMAT_RGB565);
     lv_display_set_flush_cb(display, flush);
     lv_display_set_buffers(display, strip, nullptr, bytes, LV_DISPLAY_RENDER_MODE_PARTIAL);
+
+    // Native opaque artwork: no scaling or blending on the write-only panel.
+    if (!screen.drawPng(logoStart, logoEnd - logoStart, 0, 0)) {
+        screen.fillScreen(0);
+        Serial.println("Boot artwork: decode failed");
+    }
+    screen.waitDMA();
+    screen.releasePngMemory();
 
     // Arduino-ESP32 2.x uses LEDC channel numbers.
     constexpr int channel = 0;
@@ -126,6 +138,12 @@ bool startTouch() {
     Wire1.write(0xfe);
     Wire1.write(0xff);
     return Wire1.endTransmission() == 0;
+}
+
+void action(dial::Room &room,int key) {
+    if (!key) room.press();
+    if (key==1) room.undo();
+    if (key==2) room.swipe(dial::Swipe::Up);
 }
 
 dial::Swipe readTouch(uint32_t now, dial::Room &dial) {
@@ -160,7 +178,7 @@ dial::Swipe readTouch(uint32_t now, dial::Room &dial) {
     }
     if (gesture.doubleTap()) {
         Serial.println("Double tap");
-        dial.undo();
+        action(dial,config::active.tapAction);
     }
     return direction;
 }
@@ -221,8 +239,11 @@ bool showAddress(uint32_t now) {
 bool asleep(uint32_t now, bool keepAwake) {
     const bool sleep = idle.update(now, config::active.timeout, keepAwake);
     static bool off = false;
-    if (sleep != off) {
-        ledcWrite(0, sleep ? 0 : config::active.display * 255 / 100);
+    static bool dimmed=false;
+    const bool dim=idle.dim(now,config::active.dimAfter);
+    if (sleep != off || dim!=dimmed) {
+        dimmed=dim;
+        ledcWrite(0, sleep ? 0 : config::active.display * 255 / (dim?400:100));
         Serial.println(sleep ? "Display: asleep" : "Display: awake");
     }
     off = sleep;
@@ -238,7 +259,12 @@ void poll(dial::Room &dial, uint32_t now) {
             if (idle.activity(now)) dial.wake();
             if (idle.consumed(now, true)) continue;
             Serial.println(step > 0 ? "CW" : "CCW");
-            dial.turn(step, now);
+            static uint32_t prior=0;
+            const auto view=dial.view();
+            const bool fast=config::active.accelerate && prior && now-prior<65 &&
+                            !view.panel && view.mode!=dial::Mode::Presets;
+            dial.turn(step*(fast?3:1), now);
+            prior=now;
         }
     }
     if (button.sample(digitalRead(buttonPin) == LOW, now)) {
@@ -246,7 +272,7 @@ void poll(dial::Room &dial, uint32_t now) {
         if (idle.activity(now)) dial.wake();
         else if (!idle.consumed(now, false)) {
             Serial.println("Press");
-            dial.press();
+            action(dial,config::active.pressAction);
         }
     }
     const auto swipe = readTouch(now, dial);
@@ -254,7 +280,9 @@ void poll(dial::Room &dial, uint32_t now) {
         infoVisible = false;
         Serial.println(swipe == dial::Swipe::Up ? "Swipe up" : swipe == dial::Swipe::Down ?
                        "Swipe down" : swipe == dial::Swipe::Left ? "Swipe left" : "Swipe right");
-        dial.swipe(swipe);
+        using dial::Swipe;
+        dial.swipe(!config::active.invertSwipe?swipe:swipe==Swipe::Left?Swipe::Right:
+                   swipe==Swipe::Right?Swipe::Left:swipe==Swipe::Up?Swipe::Down:Swipe::Up);
     }
 }
 

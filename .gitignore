@@ -1,6 +1,10 @@
 # Local OpenCode workspace and handover
 /AGENTS.md
 /STATUS.md
+/RELEASE_CHECKLIST.md
+/release/
+/node_modules/
+/site/install/dist/
 /START_HERE.md
 /docs/INITIAL_BUILD.md
 /.agent/
@@ -16,6 +20,9 @@
 !/.env.example
 /reference/
 /captures/
+/dial-settings*.json
+/dial-scenes*.json
+/dial-diagnostics*.json
 *.log
 
 # PlatformIO build products can contain credentials

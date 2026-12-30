@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Linked the USB installer from the GitHub README and project site. Manual Pages deployments now include the isolated release candidate by default.
+- Added a Web Serial installer for the 1.28″ CrowPanel with board checks, a private flash backup, a settings-preserving update and a separately confirmed full erase. Pages can optionally host the isolated room build and bundled USB tools.
+- Cropped the boot artwork to the face and colour ring. The dial draws it at native resolution before turning on the backlight.
+- Defaulted to Brightness → Colour or Palette → Presets. Added optional page checkboxes and an ordered Palette Presets list under Rotary Controls. Palette recalls preserve the current effect, brightness and colour slots.
+- Opening WLED Controllers now scans for advertised WLED devices, with hostnames, duplicate checks, rescan and manual entry. Adding and saving remain explicit.
+- Added controller-specific effect and palette browsing, parameter controls, segment selection, colour slots, relative levels, hidden pages and configurable input actions.
+- Added scene capture, duplication, ordering, assignments, brightness overrides and separate scene backups. Added mDNS discovery, diagnostics, OTA header checks, upload progress and physical recovery reset.
+- Added owner acceptance instructions, a two-light browser simulation and isolated image packaging. Hardware acceptance remains open.
+
 - v0.8.0-dev: Added White Temp for main segments advertising tunable white, including group averages, undo, reverse direction and wake selection. Connected pages skip empty preset lists and unsupported modes. RGB-only targets ignore placeholder temperature values.
 - v0.7.7: Added room acceptance checks for eight controllers, 15 simulated minutes, timer wraparound, outages, rapid switching, wake and delayed responses.
 - v0.7.6: Added wake page and mode in LED & Hardware. Waking consumes the gesture, clears the undo selection and refreshes the target before editing. Default: All Lights → Brightness.

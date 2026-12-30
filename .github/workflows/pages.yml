@@ -1,9 +1,13 @@
-# Optional. Under Settings > Pages, choose GitHub Actions as the source.
-# Run "Publish dial demo" manually from Actions to publish only the site directory.
-name: Publish dial demo
+# Manual deployment only. The USB images come from the isolated room build.
+name: Publish WLED Dial site
 
 on:
   workflow_dispatch:
+    inputs:
+      include_installer:
+        type: boolean
+        description: Include the verified USB installer firmware
+        default: true
 
 permissions: {}
 
@@ -22,16 +26,33 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-          sparse-checkout: |
-            site
-          sparse-checkout-cone-mode: false
       - uses: actions/configure-pages@v5
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v6
+        if: inputs.include_installer
+        with:
+          python-version: '3.11'
+      - name: Build isolated installer firmware
+        if: inputs.include_installer
+        run: |
+          python -m pip install platformio==6.1.19
+          npm ci --ignore-scripts
+          node --test tests/*.test.js
+          python tools/build_installer.py
+      - name: Check demo-only deployment
+        if: ${{ !inputs.include_installer }}
+        run: test ! -e site/install/dist
       - name: Check the standalone page
         run: |
           test -s site/index.html
           test -s site/images/wled-dial-banner.png
           test -s site/images/wled-dial-logo.png
+          test -s site/install/index.html
           node --check site/demo.js
+          node --check site/install/installer.mjs
+          node --check site/install/flash.mjs
       - uses: actions/upload-pages-artifact@v4
         with:
           path: site
@@ -46,6 +67,6 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Publish the preview
+      - name: Publish the site
         id: deployment
         uses: actions/deploy-pages@v4

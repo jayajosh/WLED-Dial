@@ -28,26 +28,31 @@ struct Light {
     int preset = -1;
     int effect = -1;
     int palette = -1;
+    int16_t cctSegment = -1, cct = -1; // independent of RGB support, 0 warm .. 255 cool
 };
 
+int stepTemperature(int value, int steps, bool reverse);
 uint8_t brightnessTarget(const Light &light, int detents, int step, bool continuing);
 
 struct Preset {
     int id;
     std::string name;
+    unsigned targets;
+    Preset(int n=0,std::string text="",unsigned mask=0):id(n),name(std::move(text)),targets(mask){}
 };
 using Presets = std::vector<Preset>;
 int stepPreset(int index, int count, int steps, bool reverse);
 
-enum class Mode { Brightness, Hue, Presets };
+enum class Mode { Brightness, Hue, Presets, Temperature }; // persisted wake IDs
+Mode adjacentMode(Mode mode, Swipe direction, bool hue, bool temperature, bool presets);
 enum class Link { Preview, Connecting, Ready, Stale };
 Rgb primaryColour(const Light &light);
 Rgb ringColour(const Light &light, Mode mode, Link link, int ringPercent);
-enum class Kind : uint8_t { Idle, Read, Info, List, Power, Brightness, Colour, Preset, LocalPreset, Restore, RevertColour };
+enum class Kind : uint8_t { Idle, Read, Info, List, Power, Brightness, Colour, Preset, LocalPreset, Restore, RevertColour, Temperature, Metadata };
 
 inline bool stateEdit(Kind kind) {
     return kind == Kind::Power || kind == Kind::Brightness ||
-           kind == Kind::Colour || kind == Kind::RevertColour;
+           kind == Kind::Colour || kind == Kind::RevertColour || kind == Kind::Temperature;
 }
 
 struct Request {

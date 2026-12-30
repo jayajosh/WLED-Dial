@@ -1,0 +1,116 @@
+#include "room.h"
+#include "library.h"
+#include <cassert>
+#include <cstdio>
+#include <cstring>
+
+using namespace dial;
+int main() {
+    lighting::Data d;
+    assert(!deserializeJson(d.state,R"({"mainseg":7,"on":true,"seg":[{"id":7,"lc":7,"fx":2,"pal":0,"col":[[255,0,0,10],[0,255,0,40]],"sx":9,"o1":true,"on":true,"bri":100}]})"));
+    assert(!deserializeJson(d.effects,R"(["Solid","RSVD","Blink","2D test","Glow"])"));
+    assert(!deserializeJson(d.palettes,R"(["Default","Custom 1"])"));
+    assert(!deserializeJson(d.parameters,R"(["","","!,Time,,,,Mirror;!"])"));
+    auto s=lighting::segment(d.state,-1);
+    assert(s && !lighting::segment(d.state,2));
+    lighting::Panel p;
+    assert(lighting::catalogue(p,d.effects,s,false,"Glow","Solid"));
+    assert(p.rows.size()==2 && p.rows[0].id==4 && p.index==1);
+    assert(lighting::controls(s,d.parameters).size()==2);
+    JsonDocument live,body;
+    live["state"]=d.state;
+    live["effects"]=d.effects;
+    live["palettes"]=d.palettes;
+    std::string post,undo;
+    p.select(0);
+    assert(lighting::edit(p.choice,live.as<JsonObjectConst>(),post,undo));
+    assert(!deserializeJson(body,post) && body["seg"][0]["fx"]==4 && body["udpn"]["nn"]==true);
+    assert(!deserializeJson(body,undo) && body["seg"][0]["fx"]==2);
+    strcpy(p.choice.key,"white");
+    p.choice.colour=1;
+    p.choice.value=50;
+    assert(lighting::edit(p.choice,live.as<JsonObjectConst>(),post,undo));
+    assert(!deserializeJson(body,post) && body["seg"][0]["col"][1][3]==128);
+    live["state"]["seg"][0]["lc"]=1;
+    assert(!lighting::edit(p.choice,live.as<JsonObjectConst>(),post,undo));
+    config::Settings settings;
+    settings.extraPages="seax";
+    settings.pages.emplace_back(1,"test.local");
+    Room room;
+    room.configure(settings);
+    Light l;
+    l.brightness=100; l.on=true;
+    auto j=room.next(0);
+    room.finish(j,1,true,1,l,"",nullptr,&d);
+    j=room.next(2);
+    assert(j.request.kind==Kind::Info);
+    room.finish(j,3,true,1,l);
+    j=room.next(4);
+    room.finish(j,5,true,1,l);
+    for (int i=0;i<4;++i) {
+        j=room.next(6+i);
+        assert(j.request.kind==Kind::Metadata);
+        d.state=i==0?d.effects:i==1?d.palettes:d.parameters;
+        room.finish(j,6+i,true,1,l,"",nullptr,&d);
+    }
+    room.swipe(Swipe::Up);
+    assert(room.view().panel && room.view().panel->title=="PALETTE");
+    room.swipe(Swipe::Up);
+    assert(room.view().panel && room.view().panel->title=="EFFECT");
+    room.turn(1,10);
+    assert(!room.next(459).id);
+    room.undo();
+    assert(!room.next(460).id);
+    room.turn(1,470);
+    j=room.next(920);
+    assert(j.request.kind==Kind::LocalPreset && !strcmp(j.choice.name,"Glow"));
+    room.finish(j,925,true,1,l);
+    j=room.next(1005);
+    assert(j.request.kind==Kind::Read);
+    d.state=live["state"];
+    room.finish(j,1010,true,1,l,"",nullptr,&d);
+    room.undo();
+    j=room.next(1011);
+    assert(j.request.kind==Kind::Restore);
+    room.finish(j,1012,true,1,l);
+    j=room.next(1100);
+    d.state=live["state"];
+    room.finish(j,1101,true,1,l,"",nullptr,&d);
+    room.setLibrary(3,{{4,"Assigned",1}});
+    room.swipe(Swipe::Down);
+    assert(room.view().panel && room.view().panel->title=="SCENES");
+    room.turn(1,1105);
+    j=room.next(1600);
+    assert(j.request.kind==Kind::LocalPreset && j.request.value.preset==4 && !*j.choice.key);
+    room.disconnected();
+    assert(!room.view().panel);
+    std::string stored=library::empty;
+    assert(!library::change(stored,R"({"revision":0,"confirmed":true,"replace":[{"name":"Skip","enabled":false,"on":true},{"name":"Night","bri":42,"targets":2,"levels":{"2":10}}]})"));
+    library::Catalog catalog;
+    Presets menu;
+    assert(catalog.decode(stored,menu) && menu.size()==1 && menu[0].id==2 && menu[0].targets==2);
+    live["state"]["bri"]=200;
+    live["info"]["leds"]["lc"]=1;
+    assert(catalog.patch(2,live.as<JsonObjectConst>(),1).empty());
+    assert(!deserializeJson(body,catalog.patch(2,live.as<JsonObjectConst>(),2)) && body["bri"]==10);
+    assert(library::change(stored,R"({"revision":1,"confirmed":true,"replace":[{"name":"Bad","bri":42,"levels":{"9":10}}]})"));
+    JsonDocument preview;
+    assert(!deserializeJson(preview,R"({"p":{"1":[[0,255,0,0],[255,0,0,255]]}})"));
+    lighting::Panel palette;
+    assert(lighting::catalogue(palette,d.palettes,lighting::segment(live["state"],7),true,"",""));
+    palette.select(1);
+    lighting::preview(palette,preview);
+    assert(palette.colours==2 && palette.preview[1].b==255);
+    d.previews["page"]["255"]=4;
+    lighting::customPalettes(palette,d,lighting::segment(live["state"],7),settings);
+    palette.select(2);
+    lighting::preview(palette,d.previews);
+    assert(palette.choice.value==255 && palette.choice.customPage==4);
+    assert(!lighting::edit(palette.choice,live.as<JsonObjectConst>(),post,undo));
+    live["custom"]["255"].to<JsonArray>();
+    assert(lighting::edit(palette.choice,live.as<JsonObjectConst>(),post,undo));
+    assert(!lighting::matches(live["state"],post));
+    live["state"]["seg"][0]["pal"]=255;
+    assert(lighting::matches(live["state"],post));
+    puts("lighting passed");
+}

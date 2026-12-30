@@ -1,0 +1,14 @@
+{
+  "name": "wled-dial-installer",
+  "private": true,
+  "scripts": {
+    "installer": "python tools/build_installer.py",
+    "serve": "python -m http.server 8788 --bind 127.0.0.1 --directory site"
+  },
+  "dependencies": {
+    "esptool-js": "0.8.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

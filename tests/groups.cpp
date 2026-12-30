@@ -109,9 +109,9 @@ void extendedGroupUse() {
     Fixture f;
     f.start();
     auto &room = f.room;
-    // 15 minutes at one action per simulated second. Each frame must
+    // An hour at one action per simulated second. Each frame must
     // dispatch eight distinct jobs before the first response is delivered.
-    for (unsigned second = 0; second < 900; ++second) {
+    for (unsigned second = 0; second < 3600; ++second) {
         const uint32_t now = second * 1000 + 100;
         if (!(second % 30)) {
             room.wake();
@@ -148,7 +148,7 @@ void extendedGroupUse() {
         assert(!room.view().unconfirmed);
         f.reads(now + 500);
     }
-    puts("PASS: 900 simulated group actions, 7200 verified commands, eight sends per frame");
+    puts("PASS: 3600 simulated group actions, 28800 verified commands, eight sends per frame");
 }
 
 void simultaneous() {
@@ -531,6 +531,18 @@ void clippedBurst() {
 }
 
 int main() {
+    {
+        Fixture f;
+        f.settings.relative=true;
+        f.start();
+        f.room.turn(1,100);
+        f.action(100,Kind::Brightness);
+        for (int i=0;i<8;++i)
+            assert(f.live[i].brightness==stepBrightness(30+20*i,1,5));
+        f.room.undo();
+        f.action(300,Kind::Brightness);
+        for (int i=0;i<8;++i) assert(f.live[i].brightness==30+20*i);
+    }
     extendedGroupUse();
     simultaneous();
     sharedLevel();

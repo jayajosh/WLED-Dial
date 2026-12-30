@@ -3,13 +3,30 @@ const assert = require('node:assert/strict');
 const config = require('../src/controllers.js');
 const presets = require('../src/preset_import.js');
 
+test('discovery merges repeated advertisements and skips invalid addresses',()=>{
+  const items=['192.0.2.1',{ip:'192.0.2.1',name:'Shelf'},null,{ip:'999.0.0.1'},'127.0.0.1','192.0.2.2'];
+  assert.deepEqual([...config.discoveries(items)],[['192.0.2.1','Shelf'],['192.0.2.2','']]);
+});
+
+test('hidden devices and segment targets survive moves and clear on removal',()=>{
+  const pages=config.fromBackup(old);
+  pages[1].hidden=true;
+  pages.push({id:9,name:'Group',members:3,segments:{1:7,2:0}});
+  const valid=config.validate(pages);
+  assert.equal(valid[1].hidden,true);
+  assert.deepEqual(config.remove(valid,valid[1]).at(-1).segments,{2:0});
+  pages.at(-1).segments[2]=256;
+  assert.throws(()=>config.validate(pages));
+});
+
 test('wake targets follow stable IDs and older backups use All Lights brightness', () => {
   const pages = [{id: 8}, {id: 0}, {id: 16}];
   assert.deepEqual(config.wakeTarget({}, pages), {wakePage: 0, wakeMode: 0});
   const choice = {wakePage: 16, wakeMode: 2};
   assert.deepEqual(config.wakeTarget(choice, pages.reverse()), choice);
   assert.throws(() => config.wakeTarget(choice, pages.slice(1)));
-  for (const wakeMode of [null, '1', -1, 3, 0.1]) assert.throws(() => config.wakeTarget({wakeMode}, pages));
+  assert.equal(config.wakeTarget({wakeMode: 3}, pages).wakeMode, 3);
+  for (const wakeMode of [null, '1', -1, 4, 0.1]) assert.throws(() => config.wakeTarget({wakeMode}, pages));
 });
 
 const old = {version: 1, host: '192.0.2.1', name: 'Main',

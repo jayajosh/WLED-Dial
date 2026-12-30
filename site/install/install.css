@@ -1,0 +1,47 @@
+nav, main { max-width:58rem; padding-inline:1.2rem }
+nav { flex-wrap:nowrap; min-height:4.3rem; padding-block:0 }
+.back { margin-left:auto; color:var(--muted); font-size:.9rem }
+main { margin:clamp(1.8rem,5vw,4rem) auto }
+h1,h2,p { margin:0 }
+h1 { letter-spacing:-.045em; line-height:1.15; font-size:clamp(2rem,5vw,2.8rem) }
+h2,legend { font-size:1.18rem; font-weight:650; letter-spacing:-.025em }
+p,small,fieldset span { color:var(--muted); font-size:.92rem; line-height:1.55 }
+.intro { margin:.65rem 0 1.8rem; font-size:1rem }
+.installer { display:grid; grid-template-columns:43% 1fr; border:1px solid var(--stroke); border-radius:1rem; overflow:hidden; margin-bottom:1.4rem }
+.device { display:flex; flex-direction:column; gap:0; align-items:center; justify-content:center; text-align:center; background:radial-gradient(ellipse at 50% 35%,#2384ff19,transparent 70%),var(--soft); border-right:1px solid var(--stroke); padding:2rem 1rem }
+.art { width:clamp(9rem,19vw,12.5rem); margin:0 auto 1.8rem; border-radius:50%; box-shadow:0 1.2rem 1.7rem -1rem #000a,0 0 0 5px #838fa21f }
+.art img { display:block; width:100%; height:auto; border-radius:50%; image-rendering:pixelated }
+.device p { font-size:.83rem; margin:.3rem 0 .9rem }
+.release { display:inline-block; color:var(--link); font-size:.8rem; font-weight:600; padding:.22rem .68rem; background:#2684ff13; border:1px solid #4495fa50; border-radius:2rem }
+.actions { padding:clamp(1.2rem,3.5vw,2rem); min-width:0; align-self:center }
+fieldset,legend { padding:0; margin:0; border:0; min-width:0 }
+label { display:flex; align-items:flex-start; cursor:pointer; gap:.7rem; margin-top:.8rem }
+fieldset label { padding:.8rem .95rem; border:1px solid var(--stroke); border-radius:.65rem }
+fieldset label:has(:checked) { background:#2b88ff0e; border-color:var(--link) }
+fieldset label:has(:disabled) { cursor:default }
+input { margin:.25rem 0 0; width:1rem; height:1rem; flex-shrink:0; accent-color:var(--link) }
+fieldset span,.warning,.confirm { font-size:.88rem }
+strong { display:block; color:var(--ink); font-size:1rem; margin-bottom:.12rem }
+.warning,.confirm { margin:1rem 0 }
+.primary { width:100%; background:var(--primary); border-color:transparent; color:white; font-size:1rem; font-weight:600; min-height:2.95rem }
+.primary:hover:not(:disabled) { background:#175ccc }
+.primary.destructive { background:#b62330 }
+.primary.destructive:hover:not(:disabled) { background:#991921 }
+#status { margin-top:.9rem; font-size:.85rem }
+#status[data-error] { color:var(--ink); border-left:3px solid var(--tab); padding-left:.8rem }
+#review p,#done p,#unavailable p,details p { margin:.7rem 0 1rem }
+#cancel { margin-top:.6rem; width:100% }
+small { display:block; font-size:.8rem; margin:.4rem 0 }
+progress { width:100%; margin-top:1rem; accent-color:var(--link) }
+progress[hidden]+.keep { display:none }
+details { padding:1rem 0; border-bottom:1px solid var(--stroke) }
+summary { font-weight:600; font-size:.95rem }
+code { display:block; overflow-wrap:anywhere; padding:.4rem; margin:.3rem 0 1rem; font-size:.8rem }
+@media(max-width:44rem) {
+  .installer { grid-template-columns:100% }
+  .device { border:0; border-bottom:1px solid var(--stroke); padding:1.3rem 1rem }
+  .art { width:6rem; margin-bottom:.85rem }
+  main { padding-inline:1rem }
+  nav { padding-inline:.8rem }
+}
+@media(max-width:23rem) { .back { font-size:.75rem } .brand { font-size:.94rem } }

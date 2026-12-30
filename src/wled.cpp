@@ -27,23 +27,34 @@ struct Body {
 
 void primary(JsonVariantConst main, JsonArrayConst segments, dial::Light &state) {
     if (!main.is<uint8_t>()) return;
-    for (JsonObjectConst segment : segments) {
-        if (!segment["id"].is<uint8_t>() || segment["id"] != main) continue;
-        if (state.segment >= 0) {
-            state.segment = -1;  // ambiguous ID
-            return;
-        }
-        JsonArrayConst channels = segment["col"][0].as<JsonArrayConst>();
-        if (channels.size() != 3 && channels.size() != 4) return;
-        for (JsonVariantConst channel : channels)
-            if (!channel.is<uint8_t>()) return;
-        state.segment = main.as<int>();
-        if (segment["fx"].is<uint8_t>()) state.effect = segment["fx"].as<int>();
-        if (segment["pal"].is<uint8_t>()) state.palette = segment["pal"].as<int>();
-        state.rgb = {channels[0].as<uint8_t>(), channels[1].as<uint8_t>(),
-                     channels[2].as<uint8_t>()};
-        if (channels.size() == 4) state.white = channels[3].as<int>();
+    JsonObjectConst segment;
+    for (JsonObjectConst candidate : segments) {
+        if (!candidate["id"].is<uint8_t>() || candidate["id"] != main) continue;
+        if (segment) return; // ambiguous main segment
+        segment = candidate;
     }
+    if (!segment || segment["stop"] == 0 || segment["frz"].as<bool>()) return;
+    // WLED includes a placeholder cct even on RGB-only strips. Only
+    // explicit tunable-white support authorises temperature writes.
+    if (!segment["lc"].isUnbound()) {
+        if (!segment["lc"].is<uint8_t>()) return;
+        const int caps = segment["lc"];
+        if ((caps & 4) && segment["cct"].is<uint8_t>()) {
+            state.cctSegment = main.as<int>();
+            state.cct = segment["cct"];
+        }
+        if (!(caps & 1)) return;
+    }
+    JsonArrayConst channels = segment["col"][0].as<JsonArrayConst>();
+    if (channels.size() != 3 && channels.size() != 4) return;
+    for (JsonVariantConst channel : channels)
+        if (!channel.is<uint8_t>()) return;
+    state.segment = main.as<int>();
+    if (segment["fx"].is<uint8_t>()) state.effect = segment["fx"].as<int>();
+    if (segment["pal"].is<uint8_t>()) state.palette = segment["pal"].as<int>();
+    state.rgb = {channels[0].as<uint8_t>(), channels[1].as<uint8_t>(),
+                 channels[2].as<uint8_t>()};
+    if (channels.size() == 4) state.white = channels[3].as<int>();
 }
 
 }  // namespace
@@ -53,6 +64,8 @@ bool parseName(const char *body, size_t length, DeviceName &name) {
     Body input{body, body + length};
     JsonDocument filter, doc;
     filter["name"] = true;
+    filter["ver"]=true;
+    filter["leds"]["lc"]=true;
     if (filter.overflowed() || deserializeJson(doc, input, DeserializationOption::Filter(filter)) ||
         !input.finished()) return false;
     const JsonString value = doc["name"].as<JsonString>();
@@ -65,6 +78,10 @@ bool parseName(const char *body, size_t length, DeviceName &name) {
     }
     if (!visible) return false;
     memcpy(name.text, value.c_str(), value.size() + 1);
+    name.capabilities=doc["leds"]["lc"] | 0;
+    const char *version=doc["ver"] | "";
+    if (strlen(version)<sizeof(name.version) && strspn(version,"0123456789.-")==strlen(version))
+        strcpy(name.version,version);
     return true;
 }
 
@@ -102,7 +119,7 @@ bool parseState(const char *body, size_t length, dial::Light &state, std::string
     for (auto key : {"id", "start", "stop", "startY", "stopY", "grp", "spc", "of",
                      "on", "bri", "cct", "col", "fx", "pal", "sx", "ix", "sel", "rev",
                      "mi", "rY", "mY", "tp", "frz", "c1", "c2", "c3", "o1", "o2", "o3",
-                     "m12", "si", "bm", "n", "set"}) filter["seg"][0][key] = true;
+                     "m12", "si", "bm", "n", "set", "lc"}) filter["seg"][0][key] = true;
     if (filter.overflowed() || deserializeJson(doc, input, DeserializationOption::Filter(filter)) ||
         !input.finished() || !doc["on"].is<bool>() || !doc["bri"].is<uint8_t>() ||
         doc["bri"].as<int>() == 0) return false;
@@ -115,6 +132,7 @@ bool parseState(const char *body, size_t length, dial::Light &state, std::string
     primary(doc["mainseg"], doc["seg"].as<JsonArrayConst>(), sample);
     if (snapshot) {
         snapshot->clear();
+        for (JsonObject segment : doc["seg"].as<JsonArray>()) segment.remove("lc");
         // Direct preset marker preserves the selection without re-running
         // preset commands. A running playlist instead needs a fresh recall.
         doc.remove("ps");
@@ -184,6 +202,12 @@ size_t patch(const dial::Request &request, char *out, size_t capacity) {
         case Kind::Preset:
             if (light.preset < 1 || light.preset > 250) return 0;
             n = snprintf(out, capacity, "{\"ps\":%d,\"udpn\":{\"nn\":true}}", light.preset);
+            break;
+        case Kind::Temperature:
+            if (light.cctSegment < 0 || light.cctSegment > 255 || light.cct < 0 || light.cct > 255)
+                return 0;
+            n = snprintf(out, capacity, "{\"seg\":[{\"id\":%d,\"cct\":%d}],\"udpn\":{\"nn\":true}}",
+                         light.cctSegment, light.cct);
             break;
         case Kind::Colour:
         case Kind::RevertColour: {

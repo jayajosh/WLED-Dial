@@ -6,6 +6,7 @@
 
 #include <Arduino.h>
 #include <WiFi.h>
+#include <ESPmDNS.h>
 #include <esp_wifi.h>
 #include <ArduinoJson.h>
 #include <atomic>
@@ -138,6 +139,8 @@ bool install(httpd_req_t *r) {
     while (left) {
         size_t n = std::min<size_t>(2048, left);
         if (!receive(r, buffer + carry, n) ||
+            (left==r->content_len && (uint8_t(buffer[0])!=0xe9 || buffer[12]!=9 || buffer[13]!=0 ||
+              memcmp(buffer+32,"\x32\x54\xcd\xab",4))) ||
             esp_ota_write(handle, buffer + carry, n) != ESP_OK) {
             esp_ota_abort(handle);
             return false;
@@ -169,6 +172,36 @@ esp_err_t route(httpd_req_t *r) {
             return httpd_resp_send(r, scriptStart, scriptEnd - scriptStart);
         }
         if (!strcmp(r->uri, "/library")) return presets(r);
+        if (!strcmp(r->uri,"/diagnostics")) {
+            JsonDocument doc;
+            doc["version"]=DIAL_VERSION;
+            doc["built"]=__DATE__ " " __TIME__;
+            doc["board"]="CrowPanel 1.28 ESP32-S3";
+            doc["uptimeSeconds"]=esp_timer_get_time()/1000000;
+            doc["freeHeap"]=ESP.getFreeHeap();
+            doc["minimumHeap"]=ESP.getMinFreeHeap();
+            doc["freePsram"]=ESP.getFreePsram();
+            doc["flash"]=ESP.getFlashChipSize();
+            doc["application"]=ESP.getSketchSize();
+            doc["resetReason"]=int(esp_reset_reason());
+            doc["wifi"]=WiFi.isConnected();
+            auto list=doc["controllers"].to<JsonArray>();
+            for (const auto &p:config::active.pages) if (p.device()) {
+                const auto s=network::status(p.id);
+                auto item=list.add<JsonObject>();
+                item["id"]=p.id;
+                item["enabled"]=p.enabled;
+                item["online"]=s.link==dial::Link::Ready;
+                item["duplicate"]=s.duplicate;
+                item["jobs"]=s.requests;
+                item["failedJobs"]=s.failures;
+                item["lastJobMs"]=s.latency;
+                item["lc"]=s.name.capabilities;
+            }
+            String out;
+            serializeJson(doc,out);
+            return send(r,"200 OK","application/json",out.c_str());
+        }
         if (!strcmp(r->uri, "/controllers")) {
             JsonDocument doc;
             JsonArray list = doc.to<JsonArray>();
@@ -177,6 +210,8 @@ esp_err_t route(httpd_req_t *r) {
                 const auto s = network::status(p.id);
                 JsonObject item = list.add<JsonObject>();
                 item["host"] = p.host;
+                item["version"]=std::string(s.name.version);
+                item["lc"]=s.name.capabilities;
                 item["name"] = std::string(s.name.text);
                 item["state"] = !p.enabled ? "Disabled" : s.duplicate ? "Duplicate" :
                                 s.link == dial::Link::Ready ? "Online" :
@@ -211,6 +246,22 @@ esp_err_t route(httpd_req_t *r) {
     if (!header(r, "X-Dial", "settings")) return error(r, "Use the dial settings page.");
     if (!strcmp(r->uri, "/library")) return presets(r);
     if (!strcmp(r->uri, "/scan")) return networks(r);
+    if (!strcmp(r->uri,"/discover")) {
+        if (!WiFi.isConnected()) return error(r,"Join Wi-Fi first.");
+        JsonDocument doc;
+        auto list=doc.to<JsonArray>();
+        const int count=MDNS.queryService("wled","tcp");
+        for (int i=0;i<count && i<32;++i) {
+            const auto ip=MDNS.IP(i);
+            if (!uint32_t(ip) || MDNS.port(i)!=80 || ip==WiFi.localIP()) continue;
+            auto item=list.add<JsonObject>();
+            item["ip"]=ip.toString();
+            item["name"]=MDNS.hostname(i);
+        }
+        String out;
+        serializeJson(doc,out);
+        return send(r,"200 OK","application/json",out.c_str());
+    }
     if (!strcmp(r->uri, "/test")) {
         if (!r->content_len || r->content_len > 96) return error(r, "Enter an IPv4 address or hostname.");
         std::string host(r->content_len, '\0');
@@ -220,6 +271,8 @@ esp_err_t route(httpd_req_t *r) {
         if (!network::probe(host, result)) return error(r, "Cannot read WLED. Check the address and dial Wi-Fi.");
         JsonDocument doc;
         doc["name"] = result.name.text;
+        doc["version"]=result.name.version;
+        doc["lc"]=result.name.capabilities;
         doc["ip"] = IPAddress(result.address).toString();
         String body;
         serializeJson(doc, body);
@@ -267,7 +320,7 @@ void begin() {
     const struct { const char *uri; httpd_method_t method; } routes[] = {
         {"/*", HTTP_GET},
         {"/settings", HTTP_POST}, {"/reset", HTTP_POST}, {"/update", HTTP_POST}, {"/scan", HTTP_POST},
-        {"/library", HTTP_POST}, {"/test", HTTP_POST}
+        {"/library", HTTP_POST}, {"/test", HTTP_POST}, {"/discover", HTTP_POST}
     };
     for (const auto &item : routes) {
         httpd_uri_t endpoint{};

@@ -18,6 +18,8 @@ bool mixedValue, mixedPower;
 dial::Rgb colours[config::maxDevices];
 int colourCount;
 int presetCount, presetIndex, presetId, presetSkipped, presetTotal;
+dial::Rgb gradient[8];
+int stops;
 bool browsing, applying;
 dial::Light shown;
 dial::Link link;
@@ -52,7 +54,14 @@ void drawRing(lv_event_t *event) {
     arc.center = {120, 120};
     arc.radius = 111;
     arc.width = 14;
-    if (mode == dial::Mode::Brightness) {
+    if (stops) {
+        for (int i=0;i<stops;++i) {
+            arc.start_angle=i*360/stops;
+            arc.end_angle=(i+1)*360/stops;
+            arc.color=colour(gradient[i]);
+            lv_draw_arc(layer,&arc);
+        }
+    } else if (mode == dial::Mode::Brightness) {
         arc.rounded = true;
         arc.start_angle = 130;
         arc.end_angle = 50;
@@ -61,6 +70,15 @@ void drawRing(lv_event_t *event) {
         if (shown.on && shown.brightness) {
             arc.end_angle = (130 + (280 * shown.brightness + 127) / 255) % 360;
             arc.color = lv_color_hex(accent);
+            lv_draw_arc(layer, &arc);
+        }
+    } else if (mode == dial::Mode::Temperature) {
+        // Warm through neutral to cool. The marker uses the same 280° sweep.
+        for (int i = 0; i < 28; ++i) {
+            arc.start_angle = (130 + i * 10) % 360;
+            arc.end_angle = (arc.start_angle + 11) % 360;
+            arc.color = i < 14 ? lv_color_mix(lv_color_hex(0xfff6e4), lv_color_hex(0xff9333), i * 19)
+                               : lv_color_mix(lv_color_hex(0x65baff), lv_color_hex(0xfff6e4), (i - 14) * 19);
             lv_draw_arc(layer, &arc);
         }
     } else if (mode == dial::Mode::Presets) {
@@ -143,6 +161,8 @@ void drawSwatch(lv_event_t *event) {
 void controls() {
     lv_obj_t *screen = lv_screen_active();
     lv_obj_clean(screen);
+    lv_obj_set_style_bg_color(screen,lv_color_hex(background),0);
+    lv_obj_remove_flag(screen,LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_event_cb(screen, drawRing, LV_EVENT_DRAW_MAIN, nullptr);
     position = label(-76, "");
     lv_obj_set_style_text_color(position, lv_color_hex(accent), 0);
@@ -194,6 +214,7 @@ void notice(const char *text) {
     }
     if (!overlay) {
         overlay = label(0, "");
+        lv_obj_set_parent(overlay,lv_layer_top());
         lv_obj_set_width(overlay, 240);
         lv_obj_set_style_text_align(overlay, LV_TEXT_ALIGN_CENTER, 0);
         lv_obj_set_style_text_line_space(overlay, 8, 0);
@@ -221,6 +242,35 @@ void colourCheck() {
 }
 
 void update(const dial::View &v) {
+    if (v.panel) {
+        if (!title) controls();
+        const auto &p=*v.panel;
+        const char *text=p.limit?p.display.c_str():p.index<0?"Turn to select":p.choice.name;
+        char footer[64];
+        snprintf(footer,sizeof(footer),"%s",v.unconfirmed?"UNCONFIRMED":p.pending?"SELECTING":
+                 v.link!=dial::Link::Ready?"OFFLINE":!v.light.on?"OFF":p.mixed?"MIXED":"");
+        if (!*footer && p.index>=0) snprintf(footer,sizeof(footer),"%d / %d",p.index+1,int(p.rows.size()));
+        if (v.total && v.unconfirmed) snprintf(footer,sizeof(footer),"%d UNCONFIRMED",v.unconfirmed);
+        if (mode==dial::Mode::Presets && presetId==-2 && !strcmp(lv_label_get_text(title),p.title.c_str()) &&
+            !strcmp(lv_label_get_text(presetName),text) && !strcmp(lv_label_get_text(power),footer) &&
+            !strcmp(lv_label_get_text(status),v.name) && stops==p.colours &&
+            !memcmp(gradient,p.preview,sizeof(gradient))) return;
+        mode=dial::Mode::Presets;
+        presetId=-2;
+        presetIndex=p.index;
+        presetCount=int(p.rows.size());
+        stops=p.colours;
+        memcpy(gradient,p.preview,sizeof(gradient));
+        for (auto obj:{marker,swatch,value}) lv_obj_add_flag(obj,LV_OBJ_FLAG_HIDDEN);
+        lv_obj_remove_flag(presetName,LV_OBJ_FLAG_HIDDEN);
+        lv_label_set_text(title,p.title.c_str());
+        lv_label_set_text(presetName,text);
+        lv_label_set_text(power,footer);
+        lv_label_set_text(status,v.name);
+        lv_obj_invalidate(lv_screen_active());
+        return;
+    }
+    if (presetId==-2) { lastPage=-1; stops=0; }
     const auto &next = v.light;
     const char *message = v.duplicate ? "DUPLICATE" :
                           v.link == dial::Link::Preview ? "OFFLINE PREVIEW" :
@@ -240,7 +290,8 @@ void update(const dial::View &v) {
         message = detail;
     }
     const bool pageChanged = !position || lastPage != v.position || lastCount != v.pages;
-    const bool isMixed = v.mode == dial::Mode::Hue ? v.mixedColour : v.mixedBrightness;
+    const bool isMixed = v.mode == dial::Mode::Hue ? v.mixedColour :
+                         v.mode == dial::Mode::Temperature ? v.mixedTemperature : v.mixedBrightness;
     const int sectors = v.mode == dial::Mode::Hue && v.mixedColour ? v.colourCount : 0;
     const bool swatchChanged = colourCount != sectors ||
         memcmp(colours, v.colours, sectors * sizeof(dial::Rgb)) != 0;
@@ -262,7 +313,7 @@ void update(const dial::View &v) {
         id != presetId || count != presetCount || browsing != selecting || applying != sending ||
         skipped != presetSkipped || total != presetTotal || strcmp(lv_label_get_text(presetName), name) != 0);
     if (!pageChanged && !groupChanged && !labelChanged && !selectionChanged && link == v.link && mode == v.mode &&
-        shown.on == next.on && shown.brightness == next.brightness &&
+        shown.on == next.on && shown.brightness == next.brightness && shown.cct == next.cct &&
         shown.segment == next.segment && shown.rgb.r == next.rgb.r &&
         shown.rgb.g == next.rgb.g && shown.rgb.b == next.rgb.b) return;
     const bool redrawRing = !title || selectionChanged || v.mode != mode ||
@@ -296,10 +347,11 @@ void update(const dial::View &v) {
     presetSkipped = skipped;
     presetTotal = total;
     const bool hue = mode == dial::Mode::Hue;
+    const bool temperature = mode == dial::Mode::Temperature;
     const bool available = hue && shown.segment >= 0;
     lv_obj_update_flag(presetName, LV_OBJ_FLAG_HIDDEN, !presets);
     lv_obj_update_flag(swatch, LV_OBJ_FLAG_HIDDEN, !available);
-    lv_obj_update_flag(marker, LV_OBJ_FLAG_HIDDEN, !available);
+    lv_obj_update_flag(marker, LV_OBJ_FLAG_HIDDEN, !available && !temperature);
     lv_obj_update_flag(value, LV_OBJ_FLAG_HIDDEN, available || presets);
     if (presets) {
         if (entry) lv_label_set_text_fmt(title, "PRESET %d", id);
@@ -310,16 +362,18 @@ void update(const dial::View &v) {
         else if (index >= 0) lv_label_set_text_fmt(power, "%d / %d", index + 1, count);
         else lv_label_set_text(power, entry ? "TURN TO SELECT" : "");
     } else {
-        const char *heading = hue ? (available ? "HUE" : "NO COLOUR") : "BRIGHTNESS";
-        if (mixedValue) heading = hue ? "MIXED COLOUR" : "MIXED LEVELS";
+        const char *heading = temperature ? "WHITE TEMP" : hue ? (available ? "COLOUR" : "NO COLOUR") : "BRIGHTNESS";
+        if (mixedValue) heading = temperature ? "MIXED TEMP" : hue ? "MIXED COLOUR" : "MIXED LEVELS";
         lv_label_set_text(title, heading);
         if (mixedPower) lv_label_set_text_fmt(power, "%d/%d ON", v.onCount, v.online);
+        else if (temperature && shown.on) lv_label_set_text(power, "COOL WHITE");
         else lv_label_set_text(power, !shown.brightness ? "" : shown.on ? "ON" : "OFF");
     }
     lv_obj_set_style_text_color(title, lv_color_hex(mixedValue ? warning : muted), 0);
-    if (available) {
-        const int angle = dial::hueOf(shown.rgb);
-        lv_obj_set_style_bg_color(swatch, colour(shown.rgb), 0);
+    if (available || temperature) {
+        const int angle = temperature ? (220 + (280 * shown.cct + 127) / 255) % 360 : dial::hueOf(shown.rgb);
+        if (temperature) lv_label_set_text_fmt(value, "%d%%", (shown.cct * 100 + 127) / 255);
+        else lv_obj_set_style_bg_color(swatch, colour(shown.rgb), 0);
         lv_obj_align(marker, LV_ALIGN_CENTER, lv_trigo_sin(angle) * 104 / LV_TRIGO_SIN_MAX,
                      -lv_trigo_cos(angle) * 104 / LV_TRIGO_SIN_MAX);
     } else if (!presets) {

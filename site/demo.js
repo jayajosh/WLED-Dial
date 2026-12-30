@@ -16,6 +16,16 @@
   const defaults = () => ({power:true, brightness:72, hue:170, preset:null});
   const modeNames = ['Brightness', 'Colour', 'Presets'];
   let state = defaults(), mode = 0, selected = 0, pending = null, previous = null;
+  const lights=[state,{...defaults(),hue:285,brightness:35}];
+  let target=0;
+  $('target').onchange=()=>{
+    lights[target]=state;
+    target=$('target').selectedIndex;
+    state=lights[target];
+    previous=null;
+    knob.setAttribute('aria-label',$('target').value+' light power');
+    setMode(mode);
+  };
   let gesture;
   const pixels = Array.from({length:20}, () => $('strip').appendChild(document.createElement('i')));
   const setAttr = (name, attr, value) => $(name).setAttribute(attr, String(value));
@@ -33,7 +43,7 @@
     setTheme(document.documentElement.dataset.theme !== 'light');
     try { localStorage.setItem('wled-dial-theme', document.documentElement.dataset.theme); } catch {}
   });
-  const nav = all('.links a');
+  const nav = all('.links a[href^="#"]');
   const sections = nav.map(link=>document.querySelector(link.hash));
   function updateNav() {
     const top = document.querySelector('header').offsetHeight + 48;
@@ -140,7 +150,7 @@
     render();
   }
   function turn(steps) {
-    adjust([state.brightness+steps*4,state.hue+steps*5,selected+steps][mode]);
+    adjust([state.brightness+steps*5,state.hue+steps*5,selected+steps][mode]);
   }
   function reset() {
     cancelRecall();

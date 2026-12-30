@@ -1,6 +1,8 @@
 #pragma once
 
 #include "dial.h"
+#include "lighting.h"
+#include <memory>
 
 namespace dial {
 
@@ -11,6 +13,7 @@ struct Job {
     uint32_t address = 0, token = 0;
     uint32_t revision = 0; // local library, only for Kind::LocalPreset
     Request request;
+    lighting::Choice choice;
 };
 
 struct LocalPresets {
@@ -22,6 +25,7 @@ struct LocalPresets {
 };
 
 struct View {
+    const lighting::Panel *panel = nullptr;
     const Dial *device = nullptr;
     const LocalPresets *local = nullptr;
     const char *name = "";
@@ -33,7 +37,7 @@ struct View {
     int unconfirmed = 0;
     Rgb colours[config::maxDevices] = {};
     int colourCount = 0;
-    bool mixedPower = false, mixedBrightness = false, mixedColour = false;
+    bool mixedPower = false, mixedBrightness = false, mixedColour = false, mixedTemperature = false;
     bool duplicate = false, connecting = false;
 };
 
@@ -50,7 +54,8 @@ public:
     void undo();
     Job next(uint32_t now, bool editsOnly = false);
     void finish(const Job &job, uint32_t now, bool success, uint32_t address,
-                const Light &sample, const char *name = "", Presets *list = nullptr);
+                const Light &sample, const char *name = "", Presets *list = nullptr,
+                lighting::Data *data = nullptr);
     void disconnected();
     bool anyOnline() const;
     void wake();
@@ -62,6 +67,10 @@ public:
 private:
     struct Slot {
         Dial dial{true};
+        std::unique_ptr<lighting::Data> data;
+        lighting::Choice choice;
+        int segment = -1;
+        int metadata = -1;
         const config::Page *config = nullptr;
         std::string name;
         uint32_t address = 0, lastAddress = 0, resolved = 0, token = 0, lastInfo = 0;
@@ -83,6 +92,7 @@ private:
     std::vector<Page> pages;
     int index = 0, direction = 0, cursor = 0;
     Mode preferred = Mode::Brightness;
+    bool awaitingPalette = false;
     LocalPresets local;
     uint32_t libraryRevision = 0, sendingRevision = 0, selectionTime = 0;
     unsigned selectionMask = 0;
@@ -91,6 +101,12 @@ private:
     Kind lastKind = Kind::Idle;
     uint32_t lastTurn = 0, serial = 0;
     bool listing = false;
+    lighting::Panel panel;
+    int source = -1;
+    void browse(int delta);
+    void refreshPanel();
+    int targetSegment(int i) const;
+    int pendingSegments[config::maxDevices]={};
     void remember(unsigned mask, Kind kind, uint32_t now);
     void enterMode(Mode mode);
     void settleSelection(uint32_t now);

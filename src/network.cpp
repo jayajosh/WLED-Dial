@@ -25,12 +25,14 @@ struct Work {
 };
 
 struct Reply {
+    uint32_t latency;
     dial::Light state;
     wled::DeviceName name;
     Work work;
     uint32_t address;
     bool success;
     dial::Presets *presets;
+    lighting::Data *data;
 };
 
 QueueHandle_t jobs, replies;
@@ -44,6 +46,8 @@ constexpr int maxList = 2 * 1024 * 1024;
 // Only one worker at a time can have a job for a given controller.
 struct Snapshot {
     std::string before, restore;
+    std::string expected;
+    uint32_t generation=0;
     uint32_t address = 0;
 };
 Snapshot snapshots[config::maxDevices];
@@ -67,7 +71,8 @@ uint32_t resolve(const std::string &host) {
 }
 
 bool isRead(dial::Kind kind) {
-    return kind == dial::Kind::Read || kind == dial::Kind::Info || kind == dial::Kind::List;
+    return kind == dial::Kind::Read || kind == dial::Kind::Info || kind == dial::Kind::List ||
+           kind == dial::Kind::Metadata;
 }
 
 // The pinned ESP HTTP client writes headers and JSON separately. A small
@@ -172,7 +177,7 @@ bool metadata(const String &address, const char *path, JsonDocument &doc) {
 
 bool prepareLocal(const String &address, const dial::Job &job, Snapshot &history, std::string &post) {
     const auto catalog = library::current();
-    if (!catalog || catalog->revision() != job.revision) return false;
+    if (!*job.choice.key && (!catalog || catalog->revision() != job.revision)) return false;
     auto live = library::document();
     if (!metadata(address, "/json", live)) {
         delay(100);
@@ -185,7 +190,18 @@ bool prepareLocal(const String &address, const dial::Job &job, Snapshot &history
             live[key].set(extra);
     }
     if (live.overflowed()) return false;
-    post = catalog->patch(job.request.value.preset, live.as<JsonObjectConst>());
+    if (*job.choice.key) {
+        if (job.choice.customPage>=0) {
+            auto page=library::document();
+            const String path=String("/json/palx?page=")+job.choice.customPage;
+            if (!metadata(address,path.c_str(),page) || !live["custom"].set(page["p"])) return false;
+        }
+        history.before.clear();
+        if (!lighting::edit(job.choice,live.as<JsonObjectConst>(),post,history.restore)) return false;
+        history.expected=post;
+        return true;
+    }
+    post = catalog->patch(job.request.value.preset, live.as<JsonObjectConst>(),job.id);
     if (post.empty()) return false;
     // Take the undo snapshot from the same response used to map segments.
     std::string state;
@@ -220,7 +236,7 @@ bool exchange(esp_http_client_handle_t client, const dial::Request &request, Rep
         openFailed = true;
         return false;
     }
-    if (request.kind == dial::Kind::LocalPreset) {
+    if (request.kind == dial::Kind::LocalPreset && !*result.work.job.choice.key) {
         auto catalog = library::current();
         if (!catalog || catalog->revision() != result.work.job.revision) return false;
     }
@@ -231,6 +247,8 @@ bool exchange(esp_http_client_handle_t client, const dial::Request &request, Rep
     if (list) return wled::parsePresets(body, used, *result.presets);
     if (request.kind == dial::Kind::Info) return wled::parseName(body, used, result.name);
     if (get) {
+        if (result.data && deserializeJson(result.data->state,static_cast<const char *>(body),used))
+            result.data->state.clear();
         std::string latest;
         const bool snapshot = history && (capture || !history->before.empty());
         if (!wled::parseState(body, used, result.state, snapshot ? &latest : nullptr)) return false;
@@ -325,15 +343,17 @@ void serviceJob(TickType_t wait) {
     Reply reply{};
     if (xQueueReceive(jobs, &reply.work, wait) != pdTRUE) return;
     const auto &job = reply.work.job;
+    const auto started=millis();
     auto &history = snapshots[job.id - 1];
     auto connected = [&] { return WiFi.isConnected() && reply.work.generation == disconnects.load(); };
     reply.address = job.address;
     // Resolve only for reads. Every edit uses the IP of the last accepted sample.
     if (connected() && !reply.address && job.request.kind == dial::Kind::Read)
         reply.address = resolve(job.host);
-    if (history.address != reply.address) {
+    if (history.address != reply.address || history.generation!=reply.work.generation) {
         history = Snapshot{};
         history.address = reply.address;
+        history.generation=reply.work.generation;
     }
     reply.success = connected() && reply.address;
     if (reply.success && job.request.kind == dial::Kind::List) {
@@ -345,9 +365,20 @@ void serviceJob(TickType_t wait) {
         read.kind = dial::Kind::Read;
         reply.success = perform(read, reply, &history, true) && connected();
     }
-    if (reply.success) reply.success = perform(job.request, reply, &history);
+    if (reply.success && (job.request.kind==dial::Kind::Read || job.request.kind==dial::Kind::Metadata))
+        reply.data=new (std::nothrow) lighting::Data;
+    if (job.request.kind==dial::Kind::Metadata) {
+        const char *paths[]={"/json/effects","/json/palettes","/json/fxdata"};
+        String path=job.revision<3?String(paths[job.revision]):String("/json/palx?page=")+(job.revision-3);
+        reply.success=reply.data && connected() && metadata(IPAddress(reply.address).toString(),path.c_str(),reply.data->state);
+    } else if (reply.success) reply.success = perform(job.request, reply, &history);
+    if (reply.success && job.request.kind==dial::Kind::Read && reply.data && !history.expected.empty()) {
+        reply.data->mismatch=!lighting::matches(reply.data->state,history.expected);
+        history.expected.clear();
+    }
     // Keep preset undo while a failed state poll gets its read-only recheck.
     if (!reply.success && !isRead(job.request.kind)) history = Snapshot{};
+    reply.latency=millis()-started;
     xQueueSend(replies, &reply, portMAX_DELAY);
 }
 
@@ -502,13 +533,18 @@ void service(dial::Room &room, uint32_t now) {
     while (xQueueReceive(replies, &reply, 0) == pdTRUE) {
         --outstanding;
         std::unique_ptr<dial::Presets> list(reply.presets);
+        std::unique_ptr<lighting::Data> data(reply.data);
         if (draining || reply.work.generation != generation) continue;
         const auto &job = reply.work.job;
         if (reply.success && list) Serial.printf("WLED: %u presets received\n", unsigned(list->size()));
         if (reply.success && job.request.kind == dial::Kind::Info)
             Serial.println("WLED: device name received");
-        room.finish(job, now, reply.success, reply.address, reply.state, reply.name.text, list.get());
-        Status s;
+        room.finish(job, now, reply.success, reply.address, reply.state, reply.name.text, list.get(),data.get());
+        auto s=status(job.id);
+        ++s.requests;
+        if (!reply.success) ++s.failures;
+        s.latency=reply.latency;
+        if (reply.success && job.request.kind==dial::Kind::Info) s.name=reply.name;
         s.address = room.address(job.id);
         s.link = room.device(job.id).link();
         s.duplicate = room.duplicate(job.id);

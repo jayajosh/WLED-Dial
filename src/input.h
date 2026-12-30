@@ -30,6 +30,7 @@ public:
         return suppress;
     }
     bool asleep() const { return sleeping; }
+    bool dim(uint32_t now,unsigned seconds) const { return seconds && now-last>=seconds*1000U; }
 private:
     uint32_t last = 0, wakeTime = 0;
     bool sleeping = false, suppress = false;

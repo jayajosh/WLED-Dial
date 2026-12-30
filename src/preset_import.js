@@ -243,7 +243,17 @@ const AllLights = (() => {
     check(response.success === true, 'No acknowledgement.');
   }
 
-  return { devices, list, uniqueCopies, patch, readDevice, apply, json, controls, limits, label };
+  async function capture(host,name) {
+    const live=await metadata(`http://${host}/json`);
+    check(!live.info?.live && Array.isArray(live.state?.seg),'No editable state.');
+    const seg=live.state.seg.filter(s=>s.stop!==0).map(s=>{
+      check(!s.frz,'Frozen segment.');
+      return part(Object.fromEntries(Object.entries(s).filter(([k])=>partKeys.has(k) &&
+        (k!=='cct'||(s.lc&4)))),live);
+    });
+    return {name,on:value('on',live.state.on),bri:value('bri',live.state.bri),seg};
+  }
+  return { devices, list, uniqueCopies, patch, readDevice, apply, json, controls, limits, label, capture };
 })();
 
 if (typeof module !== 'undefined') module.exports = AllLights;
@@ -303,6 +313,7 @@ async function openLibrary(settings, reports = []) {
       headers: { 'X-Dial': 'settings', 'Content-Type': 'application/json' },
       body: JSON.stringify({ revision: library.revision, ...action }) });
     render();
+    result.textContent='Saved on the dial.';
   }
 
   function clearChoices() {
@@ -380,6 +391,29 @@ async function openLibrary(settings, reports = []) {
       parent.append(wrap);
     }
     field(form, 'Local name', draft, 'name');
+    draft.enabled ??= true;
+    field(form,'Enabled',draft,'enabled');
+    const target=node('select');
+    target.add(new Option('All Lights',''));
+    for(const p of settings.pages||[]) if(p.id)
+      target.add(new Option(p.name||p.host,String(p.members??(1<<(p.id-1)))));
+    if(draft.targets && ![...target.options].some(o=>+o.value===draft.targets))
+      target.add(new Option('Previous selection',String(draft.targets)));
+    target.value=draft.targets??'';
+    const destination=node('label','Destination (saved members)');
+    destination.append(target);form.append(destination);
+    for(const p of settings.pages||[]) if(p.host){
+      const label=node('label',`${p.name||p.host} brightness override (optional)`),input=node('input');
+      input.type='number';input.min=0;input.max=255;input.value=draft.levels?.[p.id]??'';
+      input.oninput=()=>{draft.levels??={};if(input.value==='')delete draft.levels[p.id];else draft.levels[p.id]=+input.value};
+      label.append(input);form.append(label);
+    }
+    const omit=[];
+    for(const k of ['on','bri','transition','seg']) if(k in draft){
+      const include=node('label',`Include ${({on:'power',bri:'brightness',transition:'transition',seg:'segment settings'})[k]}`);
+      const box=node('input');box.type='checkbox';box.checked=true;
+      include.append(box);form.append(include);omit.push([k,box]);
+    }
     for (const [k, title] of [['on', 'Power'], ['bri', 'Brightness / 255'], ['transition', 'Transition (0.1 s)']])
       if (k in draft) field(form, title, draft, k);
     (draft.seg || []).forEach((s, i) => {
@@ -418,7 +452,10 @@ async function openLibrary(settings, reports = []) {
       if (!api.label(draft.name)) { result.textContent = 'Enter a name up to 96 bytes.'; return; }
       if (!confirm(`Replace the local copy of “${item.name}” with these edits?`)) return;
       run(async () => {
-        await change({ index, edit: draft, confirmed: true });
+        const edit={...draft};
+        if(target.value)edit.targets=+target.value;else delete edit.targets;
+        for(const [k,box] of omit)if(!box.checked)delete edit[k];
+        await change({ index, edit, confirmed: true });
         result.textContent = 'Local preset updated.';
       });
     };
@@ -426,9 +463,14 @@ async function openLibrary(settings, reports = []) {
   }
 
   async function applyToAll(item) {
-    const current = api.devices(await api.json('/settings'), true, await api.json('/controllers'));
-    if (!current.length) { result.textContent = 'Include an enabled controller in All Lights first.'; return; }
-    if (!confirm(`Apply “${item.name}” to all compatible lights? This changes live lighting on up to ${current.length} controller(s).`)) return;
+    const saved=await api.json('/settings');
+    const reports=await api.json('/controllers');
+    const current = api.devices(saved,!item.targets,reports).map(d=>{
+      const page=saved.pages.find(p=>p.host===d.host||reports.some(r=>r.host===p.host&&r.ip===d.host));
+      return {...d,id:page?.id};
+    }).filter(d=>!item.targets||(d.id&&(item.targets&(1<<(d.id-1)))));
+    if (!current.length) { result.textContent = 'No enabled controllers match this selection.'; return; }
+    if (!confirm(`Apply “${item.name}”? This changes live lighting on: ${current.map(d=>d.name).join(', ')}.`)) return;
     const latest = await api.json('/library');
     if (latest.revision !== library.revision) {
       result.textContent = 'Library changed. Reload before applying.';
@@ -436,7 +478,8 @@ async function openLibrary(settings, reports = []) {
     }
     result.textContent = 'Checking compatibility and applying…';
     const sent = new Set();
-    const attempts = await Promise.allSettled(current.map(d => api.apply(item, d, sent)));
+    const attempts = await Promise.allSettled(current.map(d => api.apply(
+      item.levels?.[d.id]==null?item:{...item,bri:item.levels[d.id]}, d, sent)));
     const errors = [];
     attempts.forEach((outcome, i) => {
       if (outcome.status === 'rejected') errors.push(`${current[i].name}: ${outcome.reason.message}`);
@@ -447,6 +490,23 @@ async function openLibrary(settings, reports = []) {
   function render() {
     toggle.disabled = !devices.length;
     collection.replaceChildren();
+    const create=scene=>change({import:api.uniqueCopies([scene],library.items)});
+    const restore=node('input');restore.type='file';restore.accept='.json';restore.setAttribute('aria-label','Restore scenes');
+    restore.onchange=()=>run(async()=>{
+      const file=restore.files[0];
+      if(!file||file.size>98304)throw Error('Choose a library up to 96 KiB.');
+      const data=JSON.parse(await file.text());
+      if(data.version!==1||!Array.isArray(data.items))throw Error('Invalid library.');
+      if(confirm('Replace local scenes? Check controller assignments before applying.'))
+        await change({replace:data.items,confirmed:true});
+    });
+    collection.append(button('New scene',()=>run(()=>create({name:'New scene',on:true,bri:128,seg:[{fx:'Solid',col:[[255,160,80]]}]}))),
+      button('Back up scenes',()=>{const a=node('a');a.href='/library';a.download='dial-scenes.json';a.click()}),
+      node('label','Restore scenes from JSON'),restore);
+    if(devices.length)collection.append(button('Capture selected device',()=>run(async()=>{
+      if(picker.hidden){showPicker(true);result.textContent='Choose a source above, then press Capture again.';return}
+      await create(await api.capture(devices[source.selectedIndex].host,'Captured scene'));
+    })));
     el('libraryCount').textContent = `(${library.items.length})`;
     if (!library.items.length) collection.append(node('article', 'No local presets yet.'));
     library.items.forEach((item, index) => {
@@ -459,7 +519,13 @@ async function openLibrary(settings, reports = []) {
       }
       header.append(node('strong', item.name), dots);
       const actions = node('div', null, 'actions');
-      actions.append(button('Apply to All Lights', () => run(() => applyToAll(item))),
+      if(index)actions.append(button('Move up',()=>run(()=>{
+        const replace=library.items.slice();replace.splice(index,1);replace.splice(index-1,0,item);
+        return change({replace,confirmed:true});
+      })));
+      if(item.enabled!==false)actions.append(button(item.targets?'Apply to selection':'Apply to All Lights', () => run(() => applyToAll(item))));
+      else header.append(node('small','Disabled'));
+      actions.append(button('Duplicate',()=>run(()=>create(item))),
         button('Edit', () => {
           card.append(editForm(item, index));
           card.querySelector('input').focus();

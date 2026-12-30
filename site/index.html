@@ -19,6 +19,7 @@
     <div class="links">
       <a href="#readme" aria-current="location">README</a>
       <a href="#quick-start">Quick start</a>
+      <a href="./install/">Install</a>
       <a href="#roadmap">Roadmap</a>
     </div>
     <button class="try" data-open="0" aria-haspopup="dialog"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M6.4 4.9a1.15 1.15 0 0 1 1.72-1L21 11a1.14 1.14 0 0 1 0 2L8.12 20.1a1.15 1.15 0 0 1-1.72-1z"/></svg>Try the dial</button>
@@ -34,7 +35,7 @@
   <img src="./images/wled-dial-banner.png" width="1957" height="300" alt="WLED Dial">
 </p>
 <p class="badges">
-  <img src="./images/badges/firmware.svg" alt="Development build v0.5.5">
+  <img src="./images/badges/firmware.svg" alt="Firmware in testing">
   <a href="https://github.com/Elecrow-RD/CrowPanel-1.28inch-HMI-ESP32-Rotary-Display-240-240-IPS-Round-Touch-Knob-Screen"><img src="./images/badges/board.svg" alt="CrowPanel ESP32-S3"></a>
   <a href="https://platformio.org/"><img src="./images/badges/build.svg" alt="Build with PlatformIO"></a>
   <a href="https://kno.wled.ge/interfaces/json-api/"><img src="./images/badges/api.svg" alt="WLED JSON API"></a>
@@ -67,7 +68,7 @@
 </tr>
 <tr class="even">
 <td>Swipe up or down</td>
-<td>Move between Brightness, Colour and Presets without changing the lights.</td>
+<td>Browse modes available on the selected light. Swipe sideways for other controllers and groups.</td>
 </tr>
 <tr class="odd">
 <td>Turn in Brightness</td>
@@ -91,8 +92,8 @@
 <li><strong>Saved presets.</strong> The dial reads the names and IDs already on your controller. You can keep editing them in <a href="https://kno.wled.ge/features/presets/">WLED</a>.</li>
 </ul>
 <blockquote>
-<p><strong>Development build · v0.5.5</strong><br />
-Power, brightness and manual colour control have been tested on hardware. The dial has also read a list of three presets. Live preset recall and undo, cold starts and recovery after losing Wi-Fi still need testing.</p>
+<p><strong>Owner testing · hardware verification pending</strong><br />
+The room build adds groups, scenes, effects, palette previews and compatible white controls. See the <a href="https://github.com/jayajosh/WLED-Dial">source and test guides</a> before installing.</p>
 </blockquote>
 <h2 id="compatible-hardware">💾 Compatible hardware</h2>
 <div class="scroll-table"><table>
@@ -117,31 +118,32 @@ Power, brightness and manual colour control have been tested on hardware. The di
 </tr>
 <tr class="even">
 <td>Lighting</td>
-<td>One WLED controller reachable over local Wi-Fi</td>
+<td>Up to eight WLED controllers on local Wi-Fi</td>
 </tr>
 </tbody>
 </table></div>
 <h2 id="quick-start">🚀 Quick start</h2>
+<p><a href="./install/"><strong>Install WLED Dial over USB →</strong></a> Use desktop Chrome or Edge and a USB data cable to install or update the CrowPanel.</p>
 <p>New to WLED? Start with the <a href="https://kno.wled.ge/basics/getting-started/">WLED quick start guide</a> and make sure you can control your lights from the WLED web interface.</p>
-<p><strong>Already running WLED?</strong> Leave the firmware on your light controller in place. Flash WLED Dial to the CrowPanel only. This development version uses a local configuration file and a USB upload.</p>
+<p><strong>Already running WLED?</strong> Flash the CrowPanel only. Join the setup network shown on its screen, open the displayed address and save your Wi-Fi settings. Hold the screen for 1.5 seconds to find the dial again. Add lights under Controllers.</p>
 <details>
 <summary><strong>Build from a firmware checkout with PlatformIO</strong></summary>
 
-<p>You’ll need the dial firmware source, including <code>platformio.ini</code> and <code>src/</code>, plus <a href="https://platformio.org/">PlatformIO</a>. The project page on its own contains no firmware.</p>
+<p>You’ll need the dial firmware source, including <code>platformio.ini</code> and <code>src/</code>, plus <a href="https://platformio.org/">PlatformIO</a>.</p>
 <ol type="1">
-<li>If <code>include/config.local.h</code> is missing, copy <code>include/config.example.h</code> to that path.</li>
-<li>Edit the local copy. Set <code>wifi_ssid</code>, <code>wifi_password</code> and <code>wled_host</code>. Use the WLED controller’s IPv4 address without a URL prefix.</li>
+<li>Use a clean source checkout with the empty example settings.</li>
+<li>Back up the current installation, settings and scenes.</li>
 <li>Build from the firmware project root and identify the CrowPanel’s serial port.</li>
 </ol>
-<pre class="sh"><code>pio run -e crowpanel
+<pre class="sh"><code>pio run -e room
 pio device list</code></pre>
 <ol start="4" type="1">
 <li>Save a recovery copy of any demo you want to keep. Close the serial monitor and replace <code>COM4</code> below with the port you identified. Upload only after the build succeeds.</li>
 </ol>
-<pre class="sh"><code>pio run -e crowpanel -t upload --upload-port COM4
+<pre class="sh"><code>pio run -e room -t upload --upload-port COM4
 pio device monitor --port COM4 --baud 115200</code></pre>
 <ol start="5" type="1">
-<li>Check that the dial picks up the device name and brightness. If it shows <strong>Offline preview</strong>, check the local settings and rebuild.</li>
+<li>Use Test on the Controllers page, save and check the device name and brightness.</li>
 </ol>
 <p>Keep your local configuration and compiled firmware private. Both can contain Wi-Fi credentials.</p>
 </details>
@@ -151,7 +153,7 @@ pio device monitor --port COM4 --baud 115200</code></pre>
 <thead>
 <tr class="header">
 <th>Milestone</th>
-<th>Planned work</th>
+<th>Development milestones and proposals</th>
 </tr>
 </thead>
 <tbody>
@@ -176,8 +178,8 @@ pio device monitor --port COM4 --baud 115200</code></pre>
 <td>Publish a stable build and setup guide for the supported board.</td>
 </tr>
 <tr class="even">
-<td><strong>v1.0.1</strong></td>
-<td><strong>Installer / Quick Builder</strong> — Choose your board and build options, then flash WLED Dial over USB from your browser.</td>
+<td><strong>USB installer</strong></td>
+<td><a href="./install/">Browser installation</a> for the 1.28″ CrowPanel is in testing. Custom builds remain a proposal.</td>
 </tr>
 <tr class="odd">
 <td><strong>v1.1</strong></td>
@@ -185,7 +187,8 @@ pio device monitor --port COM4 --baud 115200</code></pre>
 </tr>
 </tbody>
 </table></div>
-<p><strong>How will All Lights presets work?</strong> Imagine you like the Aurora preset on your desk strip. Import it once and the dial will keep a local copy of the lighting settings. Your shelves can then use the same look, even if their preset numbers are different. Importing will leave the original preset and the live lights untouched.</p>
+<p><strong>How do All Lights presets work?</strong> Import Aurora from a desk strip to keep a local copy of its lighting settings. The dial translates the look for other controllers, even if their preset numbers differ. Importing leaves the original preset and the live lights untouched.</p>
+<p><a href="https://github.com/jayajosh/WLED-Dial/blob/HEAD/docs/INSTALL.md">Installation and recovery</a> · <a href="https://github.com/jayajosh/WLED-Dial/blob/HEAD/docs/HARDWARE_TESTS.md">Hardware checklist</a> · <a href="https://github.com/jayajosh/WLED-Dial/blob/HEAD/SECURITY.md">Security</a></p>
 <h2 id="contributing">🤝 Contributing</h2>
 <p>Testing a build? Useful reports include the dial version, your board revision, the WLED version, what you did and what happened. For reconnect issues, mention whether the dial lost power or just lost Wi-Fi. Remove network details and credentials from logs before sharing.</p>
 <h2 id="thanks">💡 Thanks</h2>
@@ -198,7 +201,7 @@ pio device monitor --port COM4 --baud 115200</code></pre>
     <h2 id="demo-title">Try the dial</h2>
     <button id="close" aria-label="Close demo"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M5 19 19 5"/></svg></button>
   </div>
-  <p id="demo-intro">This simulation runs in your browser. Your lights stay as they are.</p>
+  <p id="demo-intro">Simulation only · try three basic modes on two virtual lights. No connection to your devices.</p>
   <div class="demo-body">
     <section class="device" aria-label="Virtual dial">
       <div id="halo">
@@ -257,7 +260,7 @@ pio device monitor --port COM4 --baud 115200</code></pre>
     </section>
     <section class="panel" aria-label="Dial controls">
       <div class="power-line">
-        <strong>Desk light</strong>
+        <label>Simulated light <select id="target"><option>Desk</option><option>Shelf</option></select></label>
         <button id="power" aria-label="Power" aria-pressed="true"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2v9m5-6a9 9 0 1 1-10 0"/></svg><span>On</span></button>
       </div>
       <div class="modes" role="group" aria-label="Control mode">

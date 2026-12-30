@@ -121,9 +121,25 @@ void Dial::queueLocal(int position) {
     pending[count++] = request;
 }
 
+int stepTemperature(int value, int steps, bool reverse) {
+    const int percent = (value * 100 + 127) / 255;
+    const int delta = std::max(-20, std::min(20, steps)) * (reverse ? -5 : 5);
+    return (std::max(0, std::min(100, percent + delta)) * 255 + 50) / 100;
+}
+
+Mode adjacentMode(Mode mode, Swipe direction, bool hue, bool temperature, bool presets) {
+    const Mode order[] = {Mode::Brightness, Mode::Hue, Mode::Temperature, Mode::Presets};
+    const bool offered[] = {true, hue, temperature, presets};
+    int i = 0;
+    while (i < 3 && order[i] != mode) ++i;
+    do i = (i + (direction == Swipe::Up ? 1 : 3)) % 4; while (!offered[i]);
+    return order[i];
+}
+
 void Dial::swipe(Swipe direction) {
     if (direction != Swipe::Up && direction != Swipe::Down) return;
-    setMode(Mode((int(active) + (direction == Swipe::Up ? 1 : 2)) % 3));
+    // Room filters connected pages. The standalone preview keeps its demo tabs.
+    setMode(adjacentMode(active, direction, true, desired.cctSegment >= 0, true));
 }
 
 void Dial::setMode(Mode mode) {
@@ -191,6 +207,8 @@ void Dial::turn(int steps, uint32_t now) {
     if (active == Mode::Brightness) {
         const bool continuing = grouping && undoKind == Kind::Brightness && now - lastTurn < turnWindowMs;
         adjust(Kind::Brightness, brightnessTarget(desired, steps, direction * brightnessStep, continuing), now);
+    } else if (active == Mode::Temperature) {
+        adjust(Kind::Temperature, stepTemperature(desired.cct, steps, reverse), now);
     } else if (desired.segment >= 0 && (steps % 360) * hueStep % 360) {
         adjust(Kind::Colour, hueOf(desired.rgb) + (steps % 360) * direction * hueStep, now);
     }
@@ -209,6 +227,9 @@ bool Dial::adjust(Kind kind, int absolute, uint32_t now, bool overwrite) {
             if (continuing) lastTurn = now;
             return false;
         }
+    } else if (kind == Kind::Temperature && desired.on && desired.cctSegment >= 0) {
+        if (absolute < 0 || absolute > 255 || (desired.cct == absolute && !overwrite)) return false;
+        target.cct = absolute;
     } else if (kind == Kind::Colour && desired.on && desired.segment >= 0) {
         target.rgb = wheel(absolute);
         target.effect = target.palette = 0;
@@ -299,7 +320,8 @@ Request Dial::next(uint32_t now, uint32_t interval) {
 
 void Dial::reconcile(const Light &sample) {
     awaitingState = false;
-    if (undoKind == Kind::Colour && before.segment != sample.segment) {
+    if ((undoKind == Kind::Colour && before.segment != sample.segment) ||
+        (undoKind == Kind::Temperature && before.cctSegment != sample.cctSegment)) {
         undoKind = Kind::Idle;
         undoRequested = grouping = false;
     }
@@ -320,6 +342,9 @@ void Dial::reconcile(const Light &sample) {
             if (desired.on != change.value.on) change.setPower = true;
             desired.on = change.value.on;
             desired.brightness = change.value.brightness;
+        } else if (change.kind == Kind::Temperature) {
+            if (!desired.on || desired.cctSegment < 0 || desired.cctSegment != change.value.cctSegment) continue;
+            desired.cct = change.value.cct;
         } else {
             if (!desired.on || desired.segment < 0 || desired.segment != change.value.segment) continue;
             desired.rgb = change.value.rgb;

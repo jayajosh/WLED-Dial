@@ -9,6 +9,12 @@
   <a href="https://wled.discourse.group/"><img src="site/images/badges/forum.svg" alt="WLED community forum"></a>
 </p>
 
+<p align="center">
+  <a href="https://jayajosh.github.io/WLED-Dial/install/"><strong>Install WLED Dial over USB</strong></a>
+  &nbsp;·&nbsp; <a href="https://jayajosh.github.io/WLED-Dial/">Try the dial simulator</a>
+  &nbsp;·&nbsp; <a href="docs/INSTALL.md">Installation and recovery</a>
+</p>
+
 # Welcome to WLED Dial! 👋
 
 **WLED Dial** is a rotary remote for [WLED](https://github.com/wled/WLED). Turn it to dim the lights, press it for power, or swipe the round screen to pick a colour or browse your presets.
@@ -23,16 +29,21 @@ The dial runs on an **[Elecrow CrowPanel 1.28″](https://www.elecrow.com/crowpa
   <img src="site/images/presets.svg" width="32%" alt="Preset wheel with Aurora selected">
 </p>
 
-*Illustrations of the three dial modes. Preset names come from your WLED controller.*
+*Brightness → Colour → Presets. Choose Palette instead of Colour under Rotary Controls → Second page. Unsupported modes and empty preset lists are skipped.*
 
-**Try it without hardware.** Download the project and open `site/index.html` in your browser. Select **Try the dial** to explore all three modes with simulated lights.
+**Try it without hardware.** Open the [project page](https://jayajosh.github.io/WLED-Dial/) and select **Try the dial** to explore all three modes with simulated lights.
 
 | Control | What happens |
 | --- | --- |
 | Press | Switch the lights on or off and remember the last brightness. |
-| Swipe up or down | Move between Brightness, Colour and Presets without changing the lights. |
+| Swipe up or down | Browse available modes. A swipe cancels a pending selection. |
+| Swipe left or right | Visit an enabled controller, custom group or All Lights. |
+| Double tap | Cancel a selection or undo the last supported edit. |
+| Hold the screen | Show the address and maintenance code for 20 seconds. |
 | Turn in Brightness | Dim or brighten the strip while the current effect keeps running. |
 | Turn in Colour | Choose a hue and switch the main segment to Solid. Your saved preset stays intact. |
+| Turn in Palette | Browse palettes and pause to apply. The current effect stays active. Some effects, including Solid, ignore palettes. |
+| Turn in Palette Presets | Browse a saved list of palettes. Pause to apply only the palette, or swipe away to cancel. |
 | Turn in Presets | Browse the list. Pause on a preset for 450 ms to recall it. |
 
 ## ⚙️ Features
@@ -42,8 +53,7 @@ The dial runs on an **[Elecrow CrowPanel 1.28″](https://www.elecrow.com/crowpa
 - **Startup behaviour.** The dial reads the current state first, so powering it up leaves your lights as they were.
 - **Saved presets.** The dial reads the names and IDs already on your controller. You can keep editing them in [WLED](https://kno.wled.ge/features/presets/).
 
-> **Development build · v0.5.5**  
-> Power, brightness and manual colour control have been tested on hardware. The dial has also read a list of three presets. Live preset recall and undo, cold starts and recovery after losing Wi-Fi still need testing.
+> **Owner testing in progress.** Check [known limitations](docs/KNOWN_ISSUES.md) and [hardware acceptance](docs/HARDWARE_TESTS.md). Earlier hardware results do not establish stability for this build.
 
 ## 💾 Compatible hardware
 
@@ -52,36 +62,46 @@ The dial runs on an **[Elecrow CrowPanel 1.28″](https://www.elecrow.com/crowpa
 | Dial | [Elecrow CrowPanel 1.28″ rotary display](https://www.elecrow.com/crowpanel-1-28inch-hmi-esp32-rotary-display-240-240-ips-round-touch-knob-screen.html) |
 | Microcontroller | ESP32-S3 with 16 MB flash and 8 MB PSRAM |
 | Screen | 240 × 240 round IPS display with capacitive touch |
-| Lighting | One WLED controller reachable over local Wi-Fi |
+| Lighting | Up to eight WLED controllers on your local network |
 
 ## 🚀 Quick start
 
 New to WLED? Start with the [WLED quick start guide](https://kno.wled.ge/basics/getting-started/) and make sure you can control your lights from the WLED web interface.
 
-**Already running WLED?** Leave the firmware on your light controller in place. Flash WLED Dial to the CrowPanel only. This development version uses a local configuration file and a USB upload.
+**Already running WLED?** Leave its firmware in place. Install WLED Dial on the CrowPanel only. See [installation and recovery](docs/INSTALL.md) for factory and OTA images.
+
+**[Open the USB web installer →](https://jayajosh.github.io/WLED-Dial/install/)** Use desktop Chrome or Edge and a USB data cable. This release candidate still needs physical USB testing. Check the selected board and download a private backup before confirming. Choose **Update my dial** for a compatible WLED Dial, or **Fresh install** to erase the dial and start over. For a local copy, [build and serve the installer](docs/BUILD.md#usb-web-installer).
+
+## Setup and settings
+
+1. Join the displayed setup network in a trusted location. Open the displayed HTTP address if the setup page does not appear. Save 2.4 GHz Wi-Fi credentials and protect the hotspot.
+2. Hold the touchscreen for 1.5 seconds. Open the indicated address on your LAN. **WLED Controllers** scans automatically for WLED services advertised over mDNS. Select a result, use **Test**, then save. Use **Scan again** or add a hostname/IP manually if a controller is missing.
+3. In **Rotary Controls → Second page**, choose **Colour** (default) or **Palette** for all targets. Under **Optional pages**, check the controls you want after Presets, then **Save & Restart**. All extras start unchecked. For **Palette Presets**, enter exact WLED names in order, such as `Ocean|Rainbow|Forest`, or leave blank for all visible palettes. Names missing from the selected controller are skipped. LED & Hardware controls sleep and wake. The first wake gesture is consumed.
+4. Reorder targets and manage groups in WLED Controllers. Group segment IDs affect palette edits. Standard power and brightness affect the whole device. All Lights switches all off if any are on.
+5. All Lights Presets manages local copies. Capture or import from a reachable device, then edit, assign or disable copies. Enable **Scenes** for pages with matching assignments. Palette Presets are saved in the configuration backup. Save scene and configuration backups separately. Keep backups private and review [security](SECURITY.md).
 
 <details>
 <summary><strong>Build from a firmware checkout with PlatformIO</strong></summary>
 
-You’ll need the dial firmware source, including `platformio.ini` and `src/`, plus [PlatformIO](https://platformio.org/). The project page on its own contains no firmware.
+You’ll need the dial firmware source, including `platformio.ini` and `src/`, plus [PlatformIO](https://platformio.org/).
 
-1. If `include/config.local.h` is missing, copy `include/config.example.h` to that path.
-2. Edit the local copy. Set `wifi_ssid`, `wifi_password` and `wled_host`. Use the WLED controller’s IPv4 address without a URL prefix.
+1. Start from a clean copy with no `include/config.local.h`.
+2. Back up your current installation.
 3. Build from the firmware project root and identify the CrowPanel’s serial port.
 
 ```sh
-pio run -e crowpanel
+pio run -e room
 pio device list
 ```
 
 4. Save a recovery copy of any demo you want to keep. Close the serial monitor and replace `COM4` below with the port you identified. Upload only after the build succeeds.
 
 ```sh
-pio run -e crowpanel -t upload --upload-port COM4
+pio run -e room -t upload --upload-port COM4
 pio device monitor --port COM4 --baud 115200
 ```
 
-5. Check that the dial picks up the device name and brightness. If it shows **Offline preview**, check the local settings and rebuild.
+5. Follow setup above. Check that the dial picks up the device name and brightness.
 
 Keep your local configuration and compiled firmware private. Both can contain Wi-Fi credentials.
 
@@ -89,17 +109,17 @@ Keep your local configuration and compiled firmware private. Both can contain Wi
 
 ## 🗺️ Roadmap
 
-| Milestone | Planned work |
+| Milestone | Development milestones and proposals |
 | --- | --- |
 | **v0.6** | Set up Wi-Fi, the controller and display options from a browser. |
 | **v0.7** | Swipe between lights, create groups and control the room from All Lights. |
 | **v0.8** | Add compatible white and colour temperature controls, effects and a shared preset library. |
 | **v0.9** | Test upgrades, recovery and long-running connections. |
 | **v1.0** | Publish a stable build and setup guide for the supported board. |
-| **v1.0.1** | **Installer / Quick Builder** — Choose your board and build options, then flash WLED Dial over USB from your browser. |
+| **USB installer** | Browser installation for the CrowPanel 1.28″ is in testing. Custom builds remain a proposal. |
 | **v1.1** | **Compatibility with any rotary display** — Add configurable hardware profiles for different screens, encoders, buttons and touch inputs. |
 
-**How will All Lights presets work?** Imagine you like the Aurora preset on your desk strip. Import it once and the dial will keep a local copy of the lighting settings. Your shelves can then use the same look, even if their preset numbers are different. Importing will leave the original preset and the live lights untouched.
+See the [build guide](docs/BUILD.md), [contributor guide](CONTRIBUTING.md) and [dependency notes](docs/DEPENDENCIES.md). The owner has not selected a project licence.
 
 ## 🤝 Contributing
 

@@ -110,21 +110,46 @@ std::string encode(const Settings &s, bool privateStorage) {
     for (const auto &p : s.pages) {
         JsonObject item = pages.add<JsonObject>();
         item["id"] = p.id;
+        if (p.hidden) item["hidden"]=true;
         if (!p.id) continue;
         item["name"] = p.name;
         if (p.device()) {
             item["host"] = p.host;
             item["enabled"] = p.enabled;
             item["all"] = p.all;
-        } else item["members"] = p.members;
+        } else {
+            item["members"] = p.members;
+            for (int i=0;i<maxDevices;++i) if (p.segments[i]>=0)
+                item["segments"][std::to_string(i+1)]=p.segments[i];
+        }
     }
     doc["display"] = s.display;
     doc["ring"] = s.ring;
     doc["timeout"] = s.timeout;
     doc["wakePage"] = s.wakePage;
-    doc["wakeMode"] = s.wakeMode;
+    // Keep the saved record readable by v0.7.7, which rejects mode IDs above 2.
+    if (privateStorage && s.wakeMode == 3) {
+        doc["wakeMode"] = 0;
+        doc["wakeTemperature"] = true;
+    } else doc["wakeMode"] = s.wakeMode;
     doc["brightnessStep"] = s.brightnessStep;
     doc["wakeGroup"] = s.wakeGroup;
+    doc["groupRelative"] = s.relative;
+    doc["favourites"] = s.favourites;
+    doc["hiddenNames"] = s.hiddenNames;
+    doc["colourStep"] = s.colourStep;
+    doc["dimAfter"]=s.dimAfter;
+    doc["modeOrder"]=s.modeOrder;
+    doc["pressAction"]=s.pressAction;
+    doc["tapAction"]=s.tapAction;
+    doc["accelerate"]=s.accelerate;
+    doc["rememberPage"]=s.rememberPage;
+    doc["invertSwipe"]=s.invertSwipe;
+    doc["advanced"]=s.advanced;
+    doc["palettePage"]=s.palettePage;
+    doc["extraPages"]=s.extraPages;
+    doc["palettePresets"]=s.palettePresets;
+    doc["startAtWake"]=s.startAtWake;
     doc["hueStep"] = s.hueStep;
     doc["presetDelay"] = s.presetDelay;
     doc["reverse"] = s.reverse;
@@ -162,6 +187,35 @@ bool decode(const std::string &json, const Settings &previous, Settings &result)
     if (version < 3)
         next.brightnessStep = std::max(1, std::min(10, (next.brightnessStep * 100 + 127) / 255));
     next.reverse = doc["reverse"].as<bool>();
+    if ((!doc["groupRelative"].isUnbound() && !doc["groupRelative"].is<bool>()) ||
+        (!doc["favourites"].isUnbound() && !text(doc["favourites"],512,next.favourites)) ||
+        (!doc["hiddenNames"].isUnbound() && !text(doc["hiddenNames"],512,next.hiddenNames)) ||
+        (!doc["colourStep"].isUnbound() && !number("colourStep",1,25,next.colourStep))) return false;
+    next.relative = doc["groupRelative"] | false;
+    if (!doc["modeOrder"].isUnbound()) {
+        if (!text(doc["modeOrder"],9,next.modeOrder)) return false;
+        for (size_t i=0;i<next.modeOrder.size();++i)
+            if (std::string("htpsefacg").find(next.modeOrder[i])==std::string::npos ||
+                next.modeOrder.find(next.modeOrder[i])!=i) return false;
+    }
+    for (auto key:{"accelerate","rememberPage","invertSwipe","advanced","startAtWake"})
+        if (!doc[key].isUnbound() && !doc[key].is<bool>()) return false;
+    next.accelerate=doc["accelerate"] | false;
+    next.rememberPage=doc["rememberPage"] | false;
+    next.invertSwipe=doc["invertSwipe"] | false;
+    next.advanced=doc["advanced"] | true;
+    if (!doc["palettePage"].isUnbound() && !number("palettePage",0,1,next.palettePage)) return false;
+    if (!doc["palettePresets"].isUnbound() && !text(doc["palettePresets"],512,next.palettePresets)) return false;
+    if (!doc["extraPages"].isUnbound()) {
+        if (!text(doc["extraPages"],8,next.extraPages)) return false;
+        for (size_t i=0;i<next.extraPages.size();++i)
+            if (!strchr("qxtseacg",next.extraPages[i]) || next.extraPages.find(next.extraPages[i])!=i)
+                return false;
+    }
+    next.startAtWake=doc["startAtWake"] | false;
+    if ((!doc["dimAfter"].isUnbound() && !number("dimAfter",0,3600,next.dimAfter)) ||
+        (!doc["pressAction"].isUnbound() && !number("pressAction",0,3,next.pressAction)) ||
+        (!doc["tapAction"].isUnbound() && !number("tapAction",0,3,next.tapAction))) return false;
     if (!doc["wakeGroup"].isUnbound()) {
         if (!doc["wakeGroup"].is<bool>()) return false;
         next.wakeGroup = doc["wakeGroup"].as<bool>();
@@ -190,6 +244,8 @@ bool decode(const std::string &json, const Settings &previous, Settings &result)
         for (JsonObjectConst item : pages) {
             if (!item["id"].is<int>()) return false;
             Page p(item["id"].as<int>());
+            if (!item["hidden"].isUnbound() && !item["hidden"].is<bool>()) return false;
+            p.hidden=item["hidden"] | false;
             if (p.id < 0 || p.id > maxDevices + maxGroups ||
                 (p.id && !text(item["name"], 48, p.name))) return false;
             if (p.device()) {
@@ -202,6 +258,15 @@ bool decode(const std::string &json, const Settings &previous, Settings &result)
                     return false;
                 p.members = item["members"].as<unsigned>();
                 if (!p.members) return false;
+                if (!item["segments"].isUnbound()) {
+                    if (!item["segments"].is<JsonObjectConst>()) return false;
+                    for (JsonPairConst entry:item["segments"].as<JsonObjectConst>()) {
+                        const int i=*entry.key().c_str()-'1';
+                        if (entry.key().size()!=1 || i<0 || i>=maxDevices || !(p.members&(1U<<i)) ||
+                            !entry.value().is<uint8_t>()) return false;
+                        p.segments[i]=entry.value().as<int>();
+                    }
+                }
             }
             next.pages.push_back(std::move(p));
         }
@@ -216,8 +281,9 @@ bool decode(const std::string &json, const Settings &previous, Settings &result)
     }
     if (!(seen & 1)) return false;
     if ((!doc["wakePage"].isUnbound() && !number("wakePage", 0, 2 * maxDevices, next.wakePage)) ||
-        (!doc["wakeMode"].isUnbound() && !number("wakeMode", 0, 2, next.wakeMode)) ||
+        (!doc["wakeMode"].isUnbound() && !number("wakeMode", 0, 3, next.wakeMode)) ||
         !(seen & (1U << next.wakePage))) return false;
+    if (doc["wakeTemperature"] == true && next.wakeMode == 0) next.wakeMode = 3;
     for (const auto &p : next.pages) if (p.members & ~devices) return false;
     auto profile = [&](JsonObjectConst obj, WifiProfile &p) {
         uint8_t mac[6];

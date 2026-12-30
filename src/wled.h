@@ -7,6 +7,8 @@ namespace wled {
 
 struct DeviceName {
     char text[65] = {};
+    char version[24] = {};
+    uint8_t capabilities=0;
 };
 
 bool parseName(const char *body, size_t length, DeviceName &name);

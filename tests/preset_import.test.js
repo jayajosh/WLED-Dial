@@ -3,6 +3,18 @@ const assert = require('node:assert/strict');
 const api = require('../src/preset_import.js');
 
 const catalog = { effects: ['Solid', 'Flow', 'Blink'], palettes: ['Default', 'Ocean'] };
+test('capture reads active lighting only and removes layout and inactive segments',async t=>{
+  const original=global.fetch;
+  t.after(()=>{global.fetch=original});
+  global.fetch=async(url,options)=>{
+    assert.equal(options?.method??'GET','GET');
+    return Response.json({...catalog,state:sample(),info:{live:false}});
+  };
+  const result=await api.capture('example.invalid','Night');
+  assert.equal(result.seg.length,1);
+  assert.equal(result.seg[0].fx,'Flow');
+  assert.equal(result.seg[0].id,undefined);
+});
 function sample() {
   return {
     n: 'Aurora', on: true, bri: 191, mainseg: 4, transition: 18, bs: 0,

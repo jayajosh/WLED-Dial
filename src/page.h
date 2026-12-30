@@ -1,5 +1,6 @@
 #pragma once
 // Self-contained: setup must work on a phone with no internet access.
+#include "version.h"
 static const char page[] = R"DIAL(<!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>WLED Dial · Settings</title>
@@ -78,6 +79,9 @@ output{font-variant-numeric:tabular-nums;font-weight:bold}#status{color:#fa0}#st
 #allLights #available{max-height:45vh;overflow-y:auto;margin-bottom:8px}
 #allLights #libraryResult{white-space:pre-line;color:#baddff;margin:8px auto;scroll-margin-top:80px}
 @media(max-width:400px){header button{font-size:16px;padding:8px;margin-inline:3px}#help{min-width:38px}article{margin-inline:6px}}
+:focus-visible{outline:3px solid #ffcb54;outline-offset:3px}
+button{min-height:44px}pre{white-space:pre-wrap;overflow-wrap:anywhere;text-align:left}
+@media(max-width:480px){input,select{max-width:94%}label{overflow-wrap:anywhere}.actions{flex-wrap:wrap}}
 </style>
 <main>
 <nav id="menu" aria-label="WLED Dial Config">
@@ -88,7 +92,7 @@ output{font-variant-numeric:tabular-nums;font-weight:bold}#status{color:#fa0}#st
 <button data-page="leds">LED &amp; Hardware</button>
 <button data-page="controls">Rotary Controls</button>
 <button data-page="sec">Security &amp; Updates</button>
-<p id="version">WLED Dial 0.7.7</p><p id="status">Connecting</p>
+<p id="version">WLED Dial )DIAL" DIAL_VERSION R"DIAL(</p><p id="status">Connecting</p>
 </nav>
 <header hidden id="top"><button id="help" aria-label="Help">?</button>
 <button id="back">Back</button><button form="settings" id="save" disabled>Save &amp; Connect</button></header>
@@ -122,6 +126,7 @@ output{font-variant-numeric:tabular-nums;font-weight:bold}#status{color:#fa0}#st
 <div>AP IP: <span id="apIP">Not active</span></div></article></section>
 <section hidden id="controllers"><h1>WLED Controllers</h1>
 <p id="orderHelp">Use ↑ and ↓ to set the swipe order. The dial starts on the first available page. Swipe left or right when two or more controllers are enabled.</p>
+<button type="button" id="discover">Scan again</button><div id="found" role="status"></div>
 <div id="pages"></div>
 <button type="button" id="addDevice" class="primary">+ Add controller</button>
 <button type="button" id="addGroup">+ Add group</button>
@@ -134,22 +139,55 @@ output{font-variant-numeric:tabular-nums;font-weight:bold}#status{color:#fa0}#st
 <article><h2>Sleep</h2><label>Idle timeout (seconds)<input type="number" name="timeout" min="0" max="3600" required></label>
 <small>0 keeps the dial awake. The first touch, press or turn wakes the dial without changing lights.</small>
 <label>Wake page <select id="wakePage"></select></label>
-<label>Wake mode <select id="wakeMode"><option value="0">Brightness</option><option value="1">Hue</option><option value="2">Presets</option></select></label>
+<label>Wake mode <select id="wakeMode"><option value="0">Brightness</option><option value="1">Colour</option><option value="2">Presets</option></select></label>
 <small>Unavailable pages fall back to All Lights or the first available page. Unsupported modes fall back to Brightness.</small></article></section>
 <section hidden id="controls"><h1>Rotary Controls</h1><p>Fine-tune each click of the knob.</p>
+<article><h2>Navigation</h2>
+<label>Second page <select name="palettePage"><option value="0">Colour</option><option value="1">Palette</option></select></label>
+<small>Swipe from Brightness to this page, then Presets. Unavailable pages are skipped.</small>
+<input type="hidden" name="modeOrder"><label hidden><input type="checkbox" name="advanced"></label>
+<label><input type="checkbox" name="invertSwipe">Reverse swipes</label>
+<label><input type="checkbox" name="accelerate">Triple fast brightness and colour steps</label>
+<label><input type="checkbox" name="startAtWake">Use wake defaults on startup</label>
+<label><input type="checkbox" name="rememberPage">Remember page and basic mode during sleep</label>
+<label>Dim after <output></output><input type="range" name="dimAfter" min="0" max="3600" data-unit=" s"></label>
+<small>Zero disables dimming. Choose a time shorter than sleep.</small>
+<label>Knob press<select name="pressAction"><option value="0">Power</option><option value="1">Undo</option><option value="2">Next mode</option><option value="3">Disabled</option></select></label>
+<label>Double tap<select name="tapAction"><option value="0">Power</option><option value="1">Undo</option><option value="2">Next mode</option><option value="3">Disabled</option></select></label></article>
+<article><h2>Optional pages</h2>
+<small>Check a page to add it after Presets. Uncheck it to remove it. Only supported controls appear.</small>
+<input type="hidden" name="extraPages">
+<label><input type="checkbox" data-extra="q">Palette Presets</label>
+<div id="paletteList" hidden>
+<label>Palette names in order<input name="palettePresets" maxlength="512" placeholder="Ocean|Rainbow|Forest"></label>
+<small>Leave blank for all visible palettes. Separate exact WLED names with |. Turn and pause to change only the palette. Some effects ignore palettes.</small></div>
+<label><input type="checkbox" data-extra="x"><span id="alternate">Palette</span></label>
+<label><input type="checkbox" data-extra="t">White temperature</label>
+<label><input type="checkbox" data-extra="s">Scenes</label>
+<label><input type="checkbox" data-extra="e">Effects</label>
+<label><input type="checkbox" data-extra="a">Effect parameters</label>
+<label><input type="checkbox" data-extra="c">Colour slots, saturation, value and white</label>
+<label><input type="checkbox" data-extra="g">Segment controls</label>
+</article>
 <article><h2>Rotation</h2>
 <label for="brightnessStep">Brightness step <output for="brightnessStep"></output><input type="range" id="brightnessStep" name="brightnessStep" min="1" max="10" step="1" data-unit="%" aria-describedby="stepHelp"></label>
 <small id="stepHelp"></small>
 <p>Turning down to 0% switches the light off. Start a new turn in either direction to resume its previous brightness.</p>
-<label>Hue step <output></output><input type="range" name="hueStep" min="1" max="45" data-unit="°"></label>
+<label>Colour step <output></output><input type="range" name="hueStep" min="1" max="45" data-unit="°"></label>
+<label hidden>Colour slot step <output></output><input type="range" name="colourStep" min="1" max="25" data-unit="%"></label>
+<div id="paletteOptions">
+<label>Favourite effects and palettes first<input name="favourites" maxlength="512"></label>
+<label>Hide effects and palettes<input name="hiddenNames" maxlength="512"></label>
+<small>Use exact WLED names separated by |. Example: Ocean|Rainbow</small></div>
 <label><input type="checkbox" name="reverse">Reverse direction on all pages</label></article>
 <article id="groupControls" hidden><h2>Group controls</h2>
 <label><input type="checkbox" name="wakeGroup">Include switched-off lights in brightness changes</label>
+<label><input type="checkbox" name="groupRelative">Adjust each member from its own brightness</label>
 <small>When some lights are on, adjust the whole group or uncheck to adjust only those already on. If all are off, a new turn brings the group back on at its remembered average.</small>
-<p>All Lights and custom groups use one shared brightness. Effects and palettes stay as they are.</p>
+<p>Leave unchecked for one shared brightness. Effects and palettes stay as they are.</p>
 <p>On All Lights, press to turn everything off. If all lights are off, press to turn them all on.</p></article>
 <article><h2>Presets</h2><label>Selection delay <output></output><input type="range" name="presetDelay" min="100" max="3000" data-unit=" ms"></label>
-<small>Pause for this long after turning to recall the highlighted preset.</small></article></section>
+<small>Pause for this long after turning to apply the highlighted preset or palette.</small></article></section>
 <button type="button" id="discard">Discard edits</button>
 </form>
 <section hidden id="allLights">
@@ -169,16 +207,18 @@ output{font-variant-numeric:tabular-nums;font-weight:bold}#status{color:#fa0}#st
 <p id="libraryResult" role="status" aria-live="polite"></p>
 <h2>On this dial <span id="libraryCount"></span></h2>
 <div id="collection"></div>
-<small>Apply sends the saved look to compatible, enabled controllers included in All Lights.</small>
+<small>Apply changes real lights. An explicit destination uses its saved member IDs, even outside All Lights. Review assignments after changing controllers.</small>
 </section>
-<section hidden id="sec"><h1>Security &amp; Update Setup</h1><p>WLED Dial 0.7.7 · CrowPanel 1.28″</p>
+<section hidden id="sec"><h1>Security &amp; Update Setup</h1><p>WLED Dial )DIAL" DIAL_VERSION R"DIAL( · CrowPanel 1.28″</p>
 <article><h2>Backup &amp; restore</h2><p>Download saved settings without the Wi-Fi password. Import a backup to review before saving.</p>
 <button id="backup">Backup configuration</button><button id="import">Restore configuration</button><input hidden type="file" id="file" accept=".json"></article>
 <article><h2>Maintenance</h2><p>Hold the touchscreen for 1.5 seconds to see the code for updates and resets.</p>
 <label>Maintenance code<input type="password" id="code" inputmode="numeric" maxlength="8" autocomplete="off"></label>
 <label>Firmware image<input type="file" id="image" accept=".bin"></label>
 <small>Use the CrowPanel firmware.bin application only. Keep power connected.</small><br>
-<button id="update">Manual OTA Update</button></article>
+<button id="update">Manual OTA Update</button><progress hidden id="progress" aria-label="Upload progress" max="100"></progress></article>
+<article><h2>System information</h2><button id="diagnose">Refresh diagnostics</button>
+<pre role="status" id="diagnostics"></pre><a href="/diagnostics" download="dial-diagnostics.json">Download sanitised report</a></article>
 <article><h2>Factory reset</h2><p>Clear saved dial settings and local All Lights presets, then return to the setup hotspot.</p><button id="reset">Reset dial</button></article>
 </section>
 <section hidden id="wled"><h1>Go to WLED</h1><nav id="choices" aria-label="Choose a WLED controller"></nav></section>
@@ -189,7 +229,14 @@ output{font-variant-numeric:tabular-nums;font-weight:bold}#status{color:#fa0}#st
 <script>
 const $=id=>document.getElementById(id),form=$('settings'),fields=form.elements;
 let saved,busy=false,device={},scanTarget,editor,reports=[];
-const simple=['apSsid','apHidden','apChannel','apMode','display','ring','timeout','brightnessStep','hueStep','presetDelay','reverse','wakeGroup'];
+const simple=['apSsid','apHidden','apChannel','apMode','display','ring','timeout','brightnessStep','hueStep','presetDelay','reverse','wakeGroup','groupRelative','favourites','hiddenNames','colourStep'];
+const defaults={extraPages:'',palettePresets:'',palettePage:0,groupRelative:false,favourites:'',hiddenNames:'',colourStep:5,dimAfter:0,pressAction:0,tapAction:1,accelerate:false,invertSwipe:false,rememberPage:false,startAtWake:false,advanced:true,modeOrder:'htpsefacg'};
+const extras=[...form.querySelectorAll('[data-extra]')];
+simple.push(...Object.keys(defaults).filter(k=>!simple.includes(k)));
+$('diagnose').onclick=async()=>{
+ try{$('diagnostics').textContent=JSON.stringify(await (await fetch('/diagnostics')).json(),null,2)}
+ catch{$('diagnostics').textContent='Could not read the dial.'}
+};
 function route(){
  const page=$(location.hash.slice(1));
  const visible=page?.tagName==='SECTION';
@@ -199,7 +246,7 @@ function route(){
  $('save').textContent=page===$('wifi')?'Save & Connect':'Save & Restart';
  $('msg').textContent='';window.scrollTo(0,0);
  if(page===$('allLights')&&saved)openLibrary(saved,reports);
- if(page===$('controllers')&&editor)refreshReports();
+ if(page===$('controllers')&&editor){refreshReports();editor.scan()}
 }
 function openPage(id){history.replaceState(null,'','#'+id);route()}
 document.querySelectorAll('#menu button').forEach(t=>t.onclick=()=>location.hash=t.dataset.page);
@@ -207,6 +254,15 @@ $('back').onclick=()=>location.hash='';
 $('help').onclick=()=>alert('Settings apply to the dial only. Save to restart with all your edits. Hold the touchscreen for the web address and maintenance code. For recovery, hold the knob while powering on.');
 window.onhashchange=route;route();
 function refresh(){
+ const palette=fields.palettePage.value==='1';
+ const enabled=extras.filter(x=>x.checked).map(x=>x.dataset.extra).join('');
+ fields.extraPages.value=enabled;
+ $('alternate').textContent=palette?'Colour':'Palette';
+ $('paletteList').hidden=!enabled.includes('q');
+ fields.colourStep.parentElement.hidden=!enabled.includes('c');
+ $('wakeMode').options[1].textContent=palette?'Palette':'Colour';
+ $('paletteOptions').hidden=!palette&&!/[qxe]/.test(enabled);
+ fields.hueStep.parentElement.hidden=palette&&!/[xc]/.test(enabled);
  form.querySelectorAll('[type=range]').forEach(x=>x.previousElementSibling.value=x.value+x.dataset.unit);
  const step=Number($('brightnessStep').value);
  $('brightnessStep').setAttribute('aria-valuetext',step+'% per click');
@@ -297,6 +353,8 @@ async function refreshReports(){
  if(result){reports=result;destinations(saved)}
 }
 function fill(data){
+ data={...defaults,...data};
+ if(typeof data.extraPages!=='string'||/[^qxtseacg]/.test(data.extraPages)||new Set(data.extraPages).size!==data.extraPages.length)throw Error('Invalid optional pages.');
  const pages=Controllers.fromBackup(data);
  const wake=Controllers.wakeTarget(data,pages);
  data={apSsid:saved.apSsid,apChannel:1,apMode:0,apHidden:false,...data,brightnessStep:Controllers.stepPercent(data),wakeGroup:Controllers.wakeGroup(data)};
@@ -304,16 +362,18 @@ function fill(data){
  for(const k of simple){
   if(typeof data[k]!==typeof saved[k])throw Error('Incomplete backup.');
   const x=fields.namedItem(k);
+  if(x.type==='select-one'&&![...x.options].some(o=>o.value===String(data[k])))throw Error('Invalid option.');
   if(x.type==='range' && (!Number.isInteger(data[k])||data[k]<+x.min||data[k]>+x.max))throw Error('Invalid backup range.');
  }
  for(const k of simple){
   const x=fields.namedItem(k);
   if(x.type==='checkbox')x.checked=data[k];else x.value=data[k];
  }
+ for(const x of extras)x.checked=data.extraPages.includes(x.dataset.extra);
  $('groupControls').hidden=device.multiple===false;
  editor.load(pages);
  $('wakePage').value=wake.wakePage;
- $('wakeMode').value=wake.wakeMode;
+ $('wakeMode').value=wake.wakeMode===3?0:wake.wakeMode;
  $('profiles').replaceChildren();addWifi(data);(data.extra||[]).forEach(addWifi);
  scanTarget=field($('profiles').firstElementChild,'ssid');
  passwordBox($('apPass'),device.apProtected);refresh();
@@ -331,8 +391,9 @@ Promise.all(['/settings','/device'].map(url=>fetch(url).then(r=>r.json()))).then
  $('localURL').textContent=info.url;$('localIP').textContent=info.ip?'Dial IP: '+info.ip:'';
  $('apIP').textContent=info.apIP||'Not active';
  editor=Controllers.editor(info.multiple!==false);
- saved=s;fill(s);$('save').disabled=false;
+  saved={...defaults,...s};fill(s);$('save').disabled=false;
  destinations(s);refreshReports();
+ if(!$('controllers').hidden)editor.scan();
  if(!$('allLights').hidden)openLibrary(s,reports);
  if(!s.ssid&&!location.hash)location.hash='wifi';
 })
@@ -346,7 +407,14 @@ async function post(path,body){
  else headers['X-Dial-Code']=$('code').value;
  $('msg').textContent=path==='/update'?'Installing firmware… keep power connected.':'Saving…';
  try{
-  const r=await fetch(path,{method:'POST',headers,body});
+  const r=path!=='/update'?await fetch(path,{method:'POST',headers,body}):await new Promise((resolve,reject)=>{
+   const xhr=new XMLHttpRequest();xhr.open('POST',path);
+   for(const [k,v] of Object.entries(headers))xhr.setRequestHeader(k,v);
+   const bar=$('progress');bar.hidden=false;bar.value=0;
+   xhr.upload.onprogress=e=>{if(e.lengthComputable)bar.value=100*e.loaded/e.total};
+   xhr.onerror=()=>reject(Error('Connection lost. Check the running version before retrying.'));
+   xhr.onload=()=>resolve(new Response(xhr.responseText,{status:xhr.status}));xhr.send(body);
+  });
   if(!r.ok)throw Error(await r.text());
   $('msg').textContent=path==='/reset'||(path==='/settings'&&!JSON.parse(body).ssid)?'Restarting. Join the Wi-Fi shown on the dial.':'Restarting. Rejoin your Wi-Fi and open '+device.url+' or the address on the dial.';
   $('status').textContent='Restarting';
@@ -357,6 +425,12 @@ form.addEventListener('invalid',e=>{
 },true);
 form.onsubmit=e=>{
  e.preventDefault();if(!saved)return;
+ refresh();
+ const names=fields.palettePresets.value.split('|').map(s=>s.trim()).filter(Boolean);
+ fields.palettePresets.value=[...new Set(names)].join('|');
+ if(new TextEncoder().encode(fields.palettePresets.value).length>512||names.some(n=>new TextEncoder().encode(n).length>96)){
+  openPage('controls');$('msg').textContent='Use up to 96 bytes per palette name and 512 bytes in total.';return
+ }
  let pages;
  try{pages=editor.read()}catch(err){openPage('controllers');$('msg').textContent=err.message;return}
  const profiles=profileRows().map(readWifi).filter(p=>p.ssid);
@@ -383,9 +457,13 @@ $('file').onchange=async e=>{
  $('msg').textContent='Backup loaded. Review settings and re-enter Wi-Fi credentials if needed before saving.'}
  catch{$('msg').textContent='Invalid settings backup.'}e.target.value='';
 };
-$('update').onclick=()=>{
+$('update').onclick=async()=>{
  const f=$('image').files[0];
  if(!f||!f.name.toLowerCase().endsWith('.bin')){$('msg').textContent='Choose a firmware.bin file.';return}
+ const h=new Uint8Array(await f.slice(0,36).arrayBuffer());
+ if(f.size<4096||f.size>6553600||h[0]!==233||h[12]!==9||h[13]!==0||h[32]!==50||h[33]!==84||h[34]!==205||h[35]!==171){
+  $('msg').textContent='Select the ESP32-S3 application. Factory images are USB only.';return;
+ }
  if(confirm('Install this firmware and restart the dial?'))post('/update',f);
 };
 $('reset').onclick=()=>{if(confirm('Erase all saved dial settings and local All Lights presets, then restart in setup mode?'))post('/reset','')};

@@ -67,7 +67,7 @@ int main() {
     preview.press();
     preview.swipe(dial::Swipe::Up);
     render(preview);
-    assert(visible("HUE") && !visible("100%"));
+    assert(visible("COLOUR") && !visible("100%"));
     const auto initial = frame[120][120];
     for (int a = 0; a < 360; ++a) {
         const int x = 120 + 104 * lv_trigo_sin(a) / LV_TRIGO_SIN_MAX;
@@ -165,6 +165,19 @@ int main() {
     ui::update(group);
     lv_refr_now(nullptr);
     assert(visible("MIXED LEVELS") && visible("2/3 ON") && visible("All Lights"));
+    dial::View advanced=group;
+    lighting::Panel panel;
+    panel.title="PALETTE";
+    panel.index=0;
+    panel.rows={{0,"Ocean"}};
+    strcpy(panel.choice.name,"Ocean");
+    panel.preview[0]={255,0,0};
+    panel.preview[1]={0,0,255};
+    panel.colours=2;
+    advanced.panel=&panel;
+    ui::update(advanced);
+    lv_refr_now(nullptr);
+    assert(visible("Ocean") && visible("PALETTE") && frame[10][120]!=frame[230][120]);
     dial::LocalPresets local;
     local.entries = {{1, "Dawn"}, {2, "Day"}, {3, "Dusk"}, {4, "Night"}};
     group.local = &local;
@@ -204,7 +217,16 @@ int main() {
     group.mixedColour = false;
     ui::update(group);
     lv_refr_now(nullptr);
-    assert(visible("HUE") && frame[120][100] == 0xf800 && frame[120][140] == 0xf800);
+    assert(visible("COLOUR") && frame[120][100] == 0xf800 && frame[120][140] == 0xf800);
+    group.mode = dial::Mode::Temperature;
+    group.light.cct = 128;
+    ui::update(group);
+    lv_refr_now(nullptr);
+    assert(visible("WHITE TEMP") && visible("50%") && frame[120][10] != frame[120][230]);
+    group.mixedTemperature = true;
+    group.light.cct = 0;
+    ui::update(group);
+    assert(visible("MIXED TEMP") && visible("0%"));
     group.mode = dial::Mode::Brightness;
     group.mixedBrightness = false;
     group.position = 5;

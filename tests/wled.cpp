@@ -29,6 +29,45 @@ void expectPatch(const Request &request, const char *expected) {
 }
 
 void fixtures() {
+    const auto rgbOnly = read(R"({"on":true,"bri":80,"mainseg":2,"seg":[{"id":2,"lc":1,"cct":128,"col":[[1,2,3]]}]})");
+    assert(rgbOnly.segment == 2 && rgbOnly.cctSegment == -1);
+    const auto white = read(R"({"on":true,"bri":80,"mainseg":7,"seg":[{"id":7,"lc":6,"cct":0,"col":[[1,2,3,4]]}]})");
+    assert(white.segment == -1 && white.cctSegment == 7 && white.cct == 0);
+    for (auto invalid : {R"({"id":7,"lc":4,"cct":256})", R"({"id":7,"lc":4,"cct":-1})",
+                         R"({"id":7,"lc":4,"cct":1,"frz":true})", R"({"id":7,"lc":4,"cct":2,"stop":0})",
+                         R"({"id":7,"lc":4,"cct":2},{"id":7})", R"({"id":7,"cct":128})"}) {
+        std::string state = std::string(R"({"on":true,"bri":77,"mainseg":7,"seg":[)") + invalid + "]}";
+        assert(read(state.c_str()).cctSegment < 0);
+    }
+    const char rgbcct[] = R"({"on":true,"bri":90,"mainseg":5,"seg":[{"id":5,"lc":7,"cct":128,"fx":9,"pal":8,"col":[[4,5,6,7]]}]})";
+    Light tunable;
+    std::string saved;
+    assert(wled::parseState(rgbcct, sizeof(rgbcct)-1, tunable, &saved));
+    assert(tunable.cctSegment == 5 && tunable.segment == 5 && saved.find("\"lc\"") == std::string::npos);
+    Dial temp(true);
+    assert(temp.next(0).kind == Kind::Read);
+    temp.finish(1, true, tunable);
+    temp.setMode(Mode::Temperature);
+    temp.turn(1, 10);
+    temp.turn(2, 15);
+    auto cmd = temp.next(20);
+    assert(cmd.kind == Kind::Temperature && cmd.value.palette == 8 && cmd.value.effect == 9);
+    expectPatch(cmd, R"({"seg":[{"id":5,"cct":166}],"udpn":{"nn":true}})");
+    temp.finish(25, true, {});
+    assert(temp.next(100).kind == Kind::Read);
+    temp.finish(105, true, cmd.value);
+    temp.undo();
+    expectPatch(temp.next(110), R"({"seg":[{"id":5,"cct":128}],"udpn":{"nn":true}})");
+    temp.finish(115, true, {});
+    assert(temp.next(200).kind == Kind::Read);
+    temp.finish(210, true, tunable);
+    assert(temp.next(2210).kind == Kind::Read);
+    temp.turn(1, 2211);
+    temp.finish(2220, true, rgbOnly);
+    temp.undo();
+    assert(temp.next(2230).kind == Kind::Idle);
+    assert(stepTemperature(0, -2, false) == 0 && stepTemperature(255, -2, true) == 255);
+    assert(stepTemperature(128, 1, true) == 115);
     wled::DeviceName name;
     const char info[] = R"({"name":"Test Dial","leds":{"count":90}})";
     assert(wled::parseName(info, sizeof(info) - 1, name));

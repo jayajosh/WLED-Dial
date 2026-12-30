@@ -17,6 +17,18 @@ const Controllers = (() => {
     throw Error('Use an IPv4 address or hostname without a port, path or http:// prefix.');
   }
 
+  function discoveries(items) {
+    const found = new Map();
+    for (const item of items) {
+      const ip = typeof item === 'string' ? item : item?.ip;
+      if (typeof ip !== 'string' || !/^\d+\.\d+\.\d+\.\d+$/.test(ip)) continue;
+      try { normalize(ip); } catch { continue; }
+      const name = typeof item.name === 'string' ? item.name.trim() : '';
+      if (!found.has(ip) || name) found.set(ip, name);
+    }
+    return found;
+  }
+
   function validate(pages) {
     if (!Array.isArray(pages) || pages.length > 2 * max + 1) throw Error('Invalid page list.');
     const ids = new Set(), hosts = new Set();
@@ -25,7 +37,9 @@ const Controllers = (() => {
       const id = p.id;
       if (!Number.isInteger(id) || id < 0 || id > 2 * max || ids.has(id)) throw Error('Invalid page ID.');
       ids.add(id);
-      if (!id) return {id};
+      if (p.hidden!==undefined && typeof p.hidden!=='boolean') throw Error('Invalid page visibility.');
+      const visibility=p.hidden?{hidden:true}:{};
+      if (!id) return {id,...visibility};
       if (typeof p.name !== 'string' || /[\x00-\x1f\x7f]/.test(p.name) ||
           new TextEncoder().encode(p.name).length > 48) throw Error('Use a name up to 48 bytes long.');
       const name = p.name.trim();
@@ -33,14 +47,22 @@ const Controllers = (() => {
         if (!name) throw Error('Give each group a name.');
         if (!Number.isInteger(p.members) || p.members < 1 || p.members >= 1 << max)
           throw Error('Select at least one controller for each group.');
-        return {id, name, members: p.members};
+        const group={id,name,members:p.members,...visibility};
+        if(p.segments!==undefined){
+          if(!p.segments||typeof p.segments!=='object'||Array.isArray(p.segments))throw Error('Invalid segment assignments.');
+          for(const [deviceId,seg] of Object.entries(p.segments)){
+            if(!/^[1-8]$/.test(deviceId)||!Number.isInteger(seg)||seg<0||seg>255)throw Error('Use a segment ID from 0 to 255.');
+            if(p.members&(1<<(deviceId-1)))(group.segments??={})[deviceId]=seg;
+          }
+        }
+        return group;
       }
       if (typeof p.enabled !== 'boolean' || typeof p.all !== 'boolean') throw Error('Invalid controller options.');
       const host = normalize(p.host);
       if (hosts.has(host)) throw Error('Use a different address for each controller.');
       hosts.add(host);
       devices |= bit(p);
-      return {id, name, host, enabled: p.enabled, all: p.all};
+      return {id, name, host, enabled: p.enabled, all: p.all,...visibility};
     });
     if (!ids.has(0) || result.some(p => p.members & ~devices)) throw Error('Invalid group membership.');
     return result;
@@ -72,12 +94,16 @@ const Controllers = (() => {
   // Membership uses stable device IDs, independent of page order.
   function remove(pages, page) {
     const mask = device(page) ? bit(page) : 0;
-    return pages.filter(p => p !== page && !(mask && p.members === mask)).map(p =>
-      p.id > max ? {...p, members: p.members & ~mask} : p);
+    return pages.filter(p => p !== page && !(mask && p.members === mask)).map(p => {
+      if(p.id<=max)return p;
+      const next={...p,members:p.members&~mask};
+      if(mask&&p.segments){next.segments={...p.segments};delete next.segments[page.id]}
+      return next;
+    });
   }
 
   function wakeTarget({wakePage = 0, wakeMode = 0}, pages) {
-    if (!Number.isInteger(wakeMode) || wakeMode < 0 || wakeMode > 2 ||
+    if (!Number.isInteger(wakeMode) || wakeMode < 0 || wakeMode > 3 ||
         !pages.some(p => p.id === wakePage)) throw Error('Invalid wake target.');
     return {wakePage, wakeMode};
   }
@@ -132,6 +158,12 @@ const Controllers = (() => {
     wake.parentElement.hidden = !multiple;
     function update() {
       labels.forEach(fn => fn());
+      for(const b of el('found').querySelectorAll('button')) {
+        const ip=b.dataset.ip;
+        const added=pages.some(p=>device(p)&&(address(p)===ip||report(p)?.ip===ip));
+        b.disabled=added||addDevice.disabled;
+        b.textContent=(added?'Added: ':'+ ')+b.dataset.label;
+      }
       const id = +wake.value;
       const options = pages.map(p => [!p.id ? 'All Lights' : device(p) ? name(p) :
         p.name.trim() || 'New group', p.id]);
@@ -189,6 +221,7 @@ const Controllers = (() => {
         info.append(title, sub);
         head.append(info, moves);
         card.append(head);
+        card.append(check('Show page on dial',!p.hidden,v=>p.hidden=!v));
         const checks = node('div', null, 'checks'), actions = node('div', null, 'row');
         if (!p.id) {
           title.textContent = 'All Lights';
@@ -203,7 +236,9 @@ const Controllers = (() => {
             title.textContent = name(p);
             const state = duplicate(p) ? 'Duplicate' : !p.enabled ? 'Disabled' : report(p)?.state || 'Untested';
             sub.dataset.state = state;
-            sub.textContent = `Controller · ${state}`;
+            const r=report(p);
+            const caps=['RGB','White','CCT'].filter((_,i)=>r?.lc&(1<<i));
+            sub.textContent = [`Controller`,state,r?.version,...caps].filter(Boolean).join(' · ');
           });
           const host = input(p, 'host', 'IPv4 address or hostname', 'e.g. lamp.local');
           host.addEventListener('input', () => note.textContent = '');
@@ -219,12 +254,21 @@ const Controllers = (() => {
             sub.textContent = `Group · ${devices.filter(d => d.enabled && (p.members & bit(d))).length} enabled`;
           });
           card.append(input(p, 'name', 'Group name', 'e.g. Reading lights'));
+          card.append(node('small','Optional segment IDs apply to advanced controls. Leave blank for main. Basic power and brightness control the device.'));
           for (const d of devices) {
             const caption = node('span');
             labels.push(() => caption.textContent = name(d) + (d.enabled ? '' : ' (disabled)'));
             checks.append(check(caption, !!(p.members & bit(d)), yes => {
               p.members = yes ? p.members | bit(d) : p.members & ~bit(d);
+              if(!yes&&p.segments)delete p.segments[d.id];
+              render();
             }));
+            if(p.members&bit(d)){
+              const seg=node('input'),label=node('label','Segment ID');
+              seg.type='number';seg.min=0;seg.max=255;seg.value=p.segments?.[d.id]??'';
+              seg.oninput=()=>{p.segments??={};if(seg.value==='')delete p.segments[d.id];else p.segments[d.id]=+seg.value};
+              label.append(seg);checks.append(label);
+            }
           }
           card.append(checks);
         }
@@ -244,17 +288,40 @@ const Controllers = (() => {
       });
       update();
     }
-    function add(group) {
+    function add(group,host='') {
       let id = group ? max + 1 : 1;
       while (pages.some(p => p.id === id)) ++id;
-      const p = group ? {id, name: '', members: 0} : {id, name: '', host: '', enabled: true, all: true};
+      const p = group ? {id, name: '', members: 0} : {id, name: '', host, enabled: true, all: true};
       pages.push(p);
       render(p);
       root.lastElementChild.querySelector('input').focus();
     }
     addDevice.onclick = () => add(false);
+    async function scan(){
+      const trigger=el('discover');
+      if(trigger.disabled)return;
+      trigger.disabled=true;
+      const out=el('found');
+      out.textContent='Looking for advertised WLED services…';
+      try {
+        const response=await fetch('/discover',{method:'POST',headers:{'X-Dial':'settings'}});
+        if(!response.ok)throw Error();
+        const hosts=discoveries(await response.json());
+        out.textContent=hosts.size?'Select a controller, then Test before saving.':'No WLED services found. Add an address manually.';
+        for(const [ip,name] of hosts){
+          const b=button('',()=>add(false,ip));
+          b.dataset.ip=ip;
+          b.dataset.label=name?`${name} · ${ip}`:ip;
+          out.append(b);
+        }
+        update();
+      }catch{out.textContent='Scan unavailable. Connect the dial to Wi-Fi or add an address manually.'}
+      finally{trigger.disabled=false}
+    }
+    el('discover').onclick=scan;
     addGroup.onclick = () => add(true);
     return {
+      scan,
       load(next) { pages = next; tested.clear(); render(); },
       read() {
         const result = validate(pages);
@@ -279,7 +346,7 @@ const Controllers = (() => {
       }
     };
   }
-  return {normalize, fromBackup, stepPercent, wakeGroup, wakeTarget, validate, remove, editor};
+  return {normalize, discoveries, fromBackup, stepPercent, wakeGroup, wakeTarget, validate, remove, editor};
 })();
 
 if (typeof module !== 'undefined') module.exports = Controllers;
