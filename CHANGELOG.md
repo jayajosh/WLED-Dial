@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Linked the USB installer from the GitHub README and project site. Manual Pages deployments now include the isolated release candidate by default.
+- Pinned LovyanGFX 1.2.26 to its upstream commit so fresh builds can still fetch the display library.
 - Added a Web Serial installer for the 1.28″ CrowPanel with board checks, a private flash backup, a settings-preserving update and a separately confirmed full erase. Pages can optionally host the isolated room build and bundled USB tools.
 - Cropped the boot artwork to the face and colour ring. The dial draws it at native resolution before turning on the backlight.
 - Defaulted to Brightness → Colour or Palette → Presets. Added optional page checkboxes and an ordered Palette Presets list under Rotary Controls. Palette recalls preserve the current effect, brightness and colour slots.

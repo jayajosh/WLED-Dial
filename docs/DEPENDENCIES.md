@@ -6,7 +6,7 @@ The project has no selected licence. The owner must decide the terms for origina
 |---|---|---|
 | [PlatformIO Espressif32](https://github.com/platformio/platform-espressif32) | 6.12.0 | Apache-2.0, build tooling |
 | [Arduino-ESP32](https://github.com/espressif/arduino-esp32) | 2.0.17 | LGPL-2.1; bundled ESP-IDF and libraries have individual terms |
-| [LovyanGFX](https://github.com/lovyan03/LovyanGFX) | 1.2.26 | FreeBSD and included driver, font and graphics notices |
+| [LovyanGFX](https://github.com/lovyan03/LovyanGFX/tree/3f78b7058fca0fd1fc1ddb32f75a18262e01d440) | 1.2.26 | MIT and BSD-2-Clause; review included driver, font and graphics notices |
 | [LVGL](https://github.com/lvgl/lvgl) | 9.1.0 | MIT; review bundled font notices |
 | [ArduinoJson](https://github.com/bblanchon/ArduinoJson) | 7.4.2 | MIT |
 | [Adafruit NeoPixel](https://github.com/adafruit/Adafruit_NeoPixel) | 1.16.0 | LGPL-3.0 |

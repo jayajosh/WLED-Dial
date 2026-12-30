@@ -73,7 +73,7 @@ On serial, `Wi-Fi: associated` means the radio joined the access point. Look sep
 
 ## 4. Build the firmware and run host checks
 
-The first build downloads the pinned platform, toolchain and libraries. Subsequent builds can use the local cache. Run from the project root:
+The first build downloads the pinned platform, toolchain and libraries. LovyanGFX 1.2.26 comes from the upstream GitHub commit because the PlatformIO registry no longer lists that version. Subsequent builds can use the local cache. Run from the project root:
 
 ```powershell
 $target = "room"
