@@ -23,7 +23,7 @@ The dial runs on an **[Elecrow CrowPanel 1.28″](https://www.elecrow.com/crowpa
 
 <p align="center">
   <p align="center" width="100%">
-  <video src="https://github.com/jayajosh/WLED-Dial/blob/master/site/video/wled-dial.mp4" width="80%" controls></video>
+  https://github.com/user-attachments/assets/2fc90baa-ace9-474e-b484-5c7f8c1b21d8
   </p>
 </p>
 
