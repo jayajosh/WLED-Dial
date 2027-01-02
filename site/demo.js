@@ -160,7 +160,24 @@
     knob.focus({preventScroll:true});
   }
 
+  const trailer = document.querySelector('#trailer video');
+  const playTrailer = $('play-trailer');
+  if (trailer && playTrailer) {
+    trailer.hidden = true;
+    playTrailer.hidden = false;
+    playTrailer.addEventListener('click', () => {
+      playTrailer.hidden = true;
+      trailer.hidden = false;
+      trailer.focus({preventScroll:true});
+      trailer.play().catch(error => {
+        if (error.name !== 'AbortError') $('trailer-error').hidden = false;
+      });
+    });
+    trailer.addEventListener('playing', () => $('trailer-error').hidden = true);
+  }
+
   all('[data-open]').forEach(button=>button.addEventListener('click',()=>{
+    trailer?.pause();
     setMode(+button.dataset.open);
     demo.showModal();
     demo.scrollTop=0;

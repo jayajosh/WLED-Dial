@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Added a 35-second WLED Dial trailer to the project site with a clickable preview in the GitHub README.
 - Linked the USB installer from the GitHub README and project site. Manual Pages deployments now include the isolated release candidate by default.
 - Pinned LovyanGFX 1.2.26 to its upstream commit so fresh builds can still fetch the display library.
 - Added a Web Serial installer for the 1.28″ CrowPanel with board checks, a private flash backup, a settings-preserving update and a separately confirmed full erase. Pages can optionally host the isolated room build and bundled USB tools.

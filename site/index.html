@@ -46,6 +46,17 @@
 <h1 id="welcome-to-wled-dial-wave">Welcome to WLED Dial! 👋</h1>
 <p><strong>WLED Dial</strong> is a rotary remote for <a href="https://github.com/wled/WLED">WLED</a>. Turn it to dim the lights, press it for power, or swipe the round screen to pick a colour or browse your presets.</p>
 <p>The dial runs on an <strong><a href="https://www.elecrow.com/crowpanel-1-28inch-hmi-esp32-rotary-display-240-240-ips-round-touch-knob-screen.html">Elecrow CrowPanel 1.28″</a></strong> and talks directly to your existing WLED controller over Wi-Fi. Your LED strips stay connected to WLED. You can keep using the app alongside the dial.</p>
+<figure id="trailer">
+  <button id="play-trailer" type="button" hidden aria-label="Play the WLED Dial trailer (35 seconds)">
+    <img src="./images/trailer.jpg" width="1280" height="720" alt="">
+  </button>
+  <video controls playsinline preload="none" width="1920" height="1080" poster="./images/trailer.jpg"
+         src="./video/wled-dial.mp4" aria-label="WLED Dial trailer" aria-describedby="trailer-caption"></video>
+  <figcaption class="caption" id="trailer-caption">See how the dial controls one light or a whole room in this 35-second simulation.
+    <span id="trailer-error" role="status" hidden>Playback failed. Try the video controls or download the file.</span>
+    <a href="./video/wled-dial.mp4" download>Download MP4</a>
+  </figcaption>
+</figure>
 <h2 id="controls">🎛️ User interface</h2>
 <p class="screens">
   <button type="button" data-open="0" aria-label="Try brightness mode" aria-haspopup="dialog"><img src="./images/brightness.svg" alt="Brightness at 72 percent"></button>

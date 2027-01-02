@@ -21,6 +21,13 @@
 
 The dial runs on an **[Elecrow CrowPanel 1.28″](https://www.elecrow.com/crowpanel-1-28inch-hmi-esp32-rotary-display-240-240-ips-round-touch-knob-screen.html)** and talks directly to your existing WLED controller over Wi-Fi. Your LED strips stay connected to WLED. You can keep using the app alongside the dial.
 
+<p align="center">
+  <a href="https://jayajosh.github.io/WLED-Dial/#trailer">
+    <img src="site/images/trailer.jpg" width="720" alt="WLED Dial controlling the lights in a simulated room"><br>
+    <strong>Watch the WLED Dial trailer (35 seconds)</strong>
+  </a>
+</p>
+
 ## 🎛️ User interface
 
 <p align="center">
